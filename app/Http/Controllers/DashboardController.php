@@ -134,7 +134,29 @@ class DashboardController extends Controller
             ->where('insurance_end_date', '<', now()->toDateString())
             ->get();
 
+        // 7. Role deadlines: every lead still in its workflow, with the role holding it and that
+        // role's countdown — plus a per-role summary of how many are on track / due soon / overdue.
+        $workflow = app(\App\Services\LeadWorkflow::class);
+        $roleDeadlineLeads = Lead::with(['currentRole', 'roleAssignments.user'])
+            ->whereNotNull('current_role_id')
+            ->whereNull('workflow_completed_at')
+            ->orderByRaw('deadline is null')
+            ->orderBy('deadline')
+            ->get();
+        $roleDeadlineSummary = $workflow->tabRoles()->map(function ($role) use ($roleDeadlineLeads) {
+            $held = $roleDeadlineLeads->where('current_role_id', $role->id);
+
+            return (object) [
+                'role' => $role,
+                'total' => $held->count(),
+                'overdue' => $held->filter(fn ($l) => $l->deadline?->isPast())->count(),
+                'due_soon' => $held->filter(fn ($l) => $l->deadline && ! $l->deadline->isPast() && $l->deadline->lte(now()->addDay()))->count(),
+            ];
+        });
+
         return view('dashboard', compact(
+            'roleDeadlineLeads',
+            'roleDeadlineSummary',
             'isAdmin',
             'leadStats',
             'cityLeadStatusCards',
@@ -156,7 +178,12 @@ class DashboardController extends Controller
     {
         $userId = $user->id;
         $hasDeadlineColumn = Schema::hasColumn('leads', 'deadline');
-        $baseQuery = Lead::where('assigned_employee_id', $userId);
+        // "My leads": for a role-tab user, the leads currently with their role (so leads.deadline is
+        // their own countdown); for anyone else, the leads they represent, as before.
+        $workflow = app(\App\Services\LeadWorkflow::class);
+        $baseQuery = $workflow->isWorkflowUser($user)
+            ? $workflow->scopeHeldBy(Lead::query(), $user)
+            : Lead::where('assigned_employee_id', $userId);
 
         // 1. Fetch assigned leads with eager-loaded relations for pendency, table, and performance
         $assignedLeads = (clone $baseQuery)

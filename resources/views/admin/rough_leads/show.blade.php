@@ -20,10 +20,7 @@
                 @endcan
                 @can('rough_leads.convert')
                     @if (! $roughLead->isConverted())
-                        <form method="POST" action="{{ route('admin.rough-leads.convert', $roughLead) }}" onsubmit="return confirm('Convert this Rough Lead into a Main Lead? This cannot be undone.');">
-                            @csrf
-                            <button type="submit" class="btn btn-primary">Convert to Main Lead</button>
-                        </form>
+                        <a href="{{ route('admin.rough-leads.convert.form', $roughLead) }}" class="btn btn-primary">Convert to Main Lead</a>
                     @endif
                 @endcan
             </div>

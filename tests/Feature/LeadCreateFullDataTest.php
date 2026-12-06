@@ -303,9 +303,8 @@ class LeadCreateFullDataTest extends TestCase
         $lead = Lead::where('email', 'vikram.sharma.test@example.com')->first();
         $this->assertNotNull($lead, 'Lead was not saved to database');
         $this->assertSame('Vikram Sharma', $lead->name);
-        // No workflow stages are configured in this test, so the lead is in progress with no stage.
-        $this->assertSame(Lead::WORKFLOW_IN_PROGRESS, $lead->workflow_status);
-        $this->assertNull($lead->workflow_stage_id);
+        // No role has lead tabs in this test, so nobody is assigned per role.
+        $this->assertCount(0, $lead->roleAssignments);
 
         // Assert documents stored
         $this->assertCount(6, $lead->leadDocuments);

@@ -7,43 +7,47 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use LogicException;
 
 /**
- * Append-only workflow history row for a Lead. Rows can be created but never updated or deleted
+ * Append-only history row for a Lead: who was given a role's tabs on it, and each role-to-role
+ * handover (with the deadline it was due by). Rows can be created but never updated or deleted
  * through the application — the history must stay a faithful record of who handled what, when.
  */
 class LeadTransfer extends Model
 {
-    public const ACTION_CREATED = 'created';
-    public const ACTION_TRANSFERRED = 'transferred';
+    public const ACTION_ASSIGNED = 'assigned';
     public const ACTION_REASSIGNED = 'reassigned';
+    public const ACTION_TRANSFERRED = 'transferred';
     public const ACTION_COMPLETED = 'completed';
 
+    /** Labels include the actions of the earlier, stage-based workflow, so old history still reads. */
     public const ACTION_LABELS = [
-        self::ACTION_CREATED => 'Created',
-        self::ACTION_TRANSFERRED => 'Transferred',
+        self::ACTION_ASSIGNED => 'Assigned',
         self::ACTION_REASSIGNED => 'Reassigned',
-        self::ACTION_COMPLETED => 'Completed',
+        'created' => 'Created',
+        'transferred' => 'Transferred',
+        'completed' => 'Completed',
     ];
 
     protected $fillable = [
         'lead_id',
         'action',
-        'from_stage_id',
+        'role_id',
         'from_stage_name',
         'from_role_name',
         'from_user_id',
-        'to_stage_id',
         'to_stage_name',
         'to_role_name',
         'to_user_id',
         'transferred_by',
         'remarks',
         'transferred_at',
+        'due_at',
     ];
 
     protected function casts(): array
     {
         return [
             'transferred_at' => 'datetime',
+            'due_at' => 'datetime',
         ];
     }
 

@@ -26,7 +26,7 @@ class LeadController extends Controller
     {
         $this->authorize('leads.view');
 
-        $query = Lead::with(['agent', 'city', 'bank', 'loanProduct', 'constitution', 'assignedEmployee', 'workflowStage.role']);
+        $query = Lead::with(['agent', 'city', 'bank', 'loanProduct', 'constitution', 'assignedEmployee', 'currentRole', 'roleAssignments.user', 'roleAssignments.role']);
 
         $user = auth()->user();
         \App\Support\LeadModuleAccess::scopeVisibleTo($query, $user);
@@ -63,36 +63,16 @@ class LeadController extends Controller
                 : $query->where('assigned_employee_id', $employeeId);
         }
 
-        // Workflow filters. A lead with no stage recorded waits in the first stage (see
-        // LeadWorkflow::stageFor()), so filtering on the first stage includes those too.
+        // Role-assignment filters: leads where a given employee / role has been assigned.
         $workflow = app(LeadWorkflow::class);
-        if ($stageId = (int) request('workflow_stage_id')) {
-            $query->where('workflow_status', Lead::WORKFLOW_IN_PROGRESS)
-                ->where(function ($q) use ($stageId, $workflow) {
-                    $q->where('workflow_stage_id', $stageId);
-                    if ($workflow->firstStage()?->id === $stageId) {
-                        $q->orWhereNull('workflow_stage_id');
-                    }
-                });
+        if ($roleId = (int) request('role_id')) {
+            $query->whereHas('roleAssignments', fn ($q) => $q->where('role_id', $roleId));
+        }
+        if ($teamUserId = (int) request('team_user_id')) {
+            $query->whereHas('roleAssignments', fn ($q) => $q->where('user_id', $teamUserId));
         }
 
-        if (array_key_exists($workflowStatus = (string) request('workflow_status'), Lead::WORKFLOW_STATUSES)) {
-            $query->where('workflow_status', $workflowStatus);
-        }
-
-        if ($agentId = request('agent_id')) {
-            $query->where('agent_id', $agentId);
-        }
-
-        if ($productId = request('loan_product_id')) {
-            $query->where('loan_product_id', $productId);
-        }
-
-        if ($constitutionId = request('constitution_id')) {
-            $query->where('constitution_id', $constitutionId);
-        }
-
-        $sort = in_array(request('sort'), ['name', 'email', 'mobile_number', 'source', 'status', 'created_at', 'last_transferred_at']) ? request('sort') : 'created_at';
+        $sort = in_array(request('sort'), ['name', 'email', 'mobile_number', 'source', 'status', 'created_at']) ? request('sort') : 'created_at';
         $direction = request('direction') === 'asc' ? 'asc' : 'desc';
 
         if (app()->environment('testing')) {
@@ -112,12 +92,12 @@ class LeadController extends Controller
         $loanProducts = \App\Models\LoanProduct::orderBy('sort_order')->orderBy('name')->get();
         $constitutions = \App\Models\CustomerConstitution::orderBy('sort_order')->orderBy('name')->get();
 
-        $workflowStages = $workflow->stages();
+        $tabRoles = $workflow->tabRoles();
         $assignableUsers = $workflow->isWorkflowUser($user)
             ? collect([$user])
             : \App\Models\User::whereHas('roles', fn ($q) => $q->where('name', '!=', 'Agent'))->orderBy('name')->get(['id', 'name']);
 
-        return view('admin.leads.index', compact('leads', 'cities', 'agents', 'loanProducts', 'constitutions', 'sort', 'direction', 'workflow', 'workflowStages', 'assignableUsers'));
+        return view('admin.leads.index', compact('leads', 'cities', 'agents', 'loanProducts', 'constitutions', 'sort', 'direction', 'workflow', 'tabRoles', 'assignableUsers'));
     }
 
     /**
@@ -134,41 +114,9 @@ class LeadController extends Controller
         $assessmentYears = \App\Models\AssessmentYear::where('status', 'active')->orderBy('sort_order')->orderBy('name')->get();
         $masterBanks = \App\Models\Bank::where('status', 'active')->orderBy('sort_order')->orderBy('name')->get();
         $documentTypes = \App\Models\DocumentType::where('status', 'active')->ordered()->get();
-        $transferPanel = $this->createTransferPanelData(auth()->user(), app(LeadWorkflow::class));
+        $assignmentPanel = app(LeadWorkflow::class)->assignmentPanel(null, auth()->user());
 
-        return view('admin.leads.create', compact('cities', 'agents', 'loanProducts', 'constitutions', 'assessmentYears', 'masterBanks', 'documentTypes', 'transferPanel'));
-    }
-
-    /**
-     * The "Lead Transfer" section on the Create page: a new lead enters the first active stage, so
-     * the creator can hand it straight to a user of the next one. Only someone who could transfer
-     * it from the first stage once saved — its role's user, or a Super Admin — gets the controls.
-     *
-     * @return array<string, mixed>
-     */
-    private function createTransferPanelData(?\App\Models\User $user, LeadWorkflow $workflow): array
-    {
-        $stage = $workflow->firstStage();
-        $next = $stage ? $workflow->nextStage($stage) : null;
-        $holdsStage = $workflow->isWorkflowUser($user) && $workflow->holdsStageRole($user, $stage);
-
-        return [
-            'configured' => $stage !== null,
-            'completed' => false,
-            'creating' => true,
-            'stage' => $stage,
-            'next' => $next,
-            'nextUsers' => $next ? $workflow->eligibleUsers($next) : collect(),
-            // Nothing is filled in yet — every tab of the stage starts out pending.
-            'progress' => $stage ? array_map(
-                fn ($key) => ['key' => $key, 'label' => \App\Support\LeadTabs::label($key), 'status' => 'pending', 'pending' => 0],
-                \App\Support\LeadTabs::sorted($stage->editableModules())
-            ) : [],
-            'isComplete' => false,
-            'canTransfer' => $stage !== null && ($workflow->isSuperAdmin($user) || $holdsStage),
-            'creatorName' => $holdsStage ? $user->name : null,
-            'lastTransfer' => null,
-        ];
+        return view('admin.leads.create', compact('cities', 'agents', 'loanProducts', 'constitutions', 'assessmentYears', 'masterBanks', 'documentTypes', 'assignmentPanel'));
     }
 
     /**
@@ -186,16 +134,17 @@ class LeadController extends Controller
         $validated['itr_details'] = $this->processItrDetailsFiles($request);
         $validated = \App\Support\LeadModuleAccess::filterFieldsForUser($request->user(), $validated);
 
-        // "Create & Transfer to Next Role": check the chosen user before anything is saved, so a
-        // wrong pick sends the user back to the form instead of leaving a half-done lead behind.
-        $transferring = $request->input('workflow_action') === 'transfer';
-        if ($transferring && ($error = $this->createTransferError($request))) {
-            return redirect()->route('admin.leads.create')->withInput()->with('error', $error);
+        // One employee per role with lead tabs — checked before anything is saved.
+        $workflow = app(LeadWorkflow::class);
+        $selection = (array) $request->input('role_assignments', []);
+        if ($errors = $workflow->validateSelection($selection)) {
+            return redirect()->route('admin.leads.create')->withInput()->withErrors($errors);
         }
 
-        // Lead and Application Form are one submission: both save or neither.
-        $lead = \Illuminate\Support\Facades\DB::transaction(function () use ($validated, $applicationForm, $stockStatement, $opinionReport, $cmaProfile, $dprReport, $request) {
+        // Lead, its tabs and its role assignments are one submission: all save or none.
+        $lead = \Illuminate\Support\Facades\DB::transaction(function () use ($validated, $applicationForm, $stockStatement, $opinionReport, $cmaProfile, $dprReport, $request, $workflow, $selection) {
             $lead = Lead::create($validated);
+            $workflow->assignNewLead($lead, $selection, $request->user());
             $this->processLeadDocumentUploads($request, $lead);
             $this->saveApplicationForm($request, $lead, $applicationForm);
             $this->saveStockStatement($request, $lead, $stockStatement);
@@ -206,10 +155,6 @@ class LeadController extends Controller
             return $lead;
         });
 
-        if ($transferring) {
-            return $this->transferNewLead($request, $lead);
-        }
-
         if ($request->input('workflow_action') === 'draft' && LeadModuleAccess::canAccessLead($request->user(), $lead)) {
             return redirect()->route('admin.leads.edit', $lead)
                 ->with('success', "Lead \"{$lead->name}\" saved as draft.");
@@ -217,60 +162,6 @@ class LeadController extends Controller
 
         return redirect()->route('admin.leads.index')
             ->with('success', "Lead \"{$lead->name}\" created successfully.");
-    }
-
-    /**
-     * Why "Create & Transfer" can't proceed with the submitted next user, or null when it can.
-     * LeadWorkflow::transfer() re-checks all of this (and tab completeness) once the lead exists.
-     */
-    private function createTransferError(\Illuminate\Http\Request $request): ?string
-    {
-        $request->validate([
-            'transfer_to_user_id' => ['nullable', 'integer'],
-            'transfer_remarks' => ['nullable', 'string', 'max:1000'],
-        ]);
-
-        $workflow = app(LeadWorkflow::class);
-        $panel = $this->createTransferPanelData($request->user(), $workflow);
-
-        if (! $panel['canTransfer']) {
-            return 'You are not allowed to transfer a new lead from the first workflow stage.';
-        }
-        if ($panel['next'] && ! $panel['nextUsers']->contains('id', (int) $request->input('transfer_to_user_id'))) {
-            return "Select an active user from the '{$panel['next']->role?->name}' role to transfer to.";
-        }
-
-        return null;
-    }
-
-    /**
-     * Second half of "Create & Transfer": the lead is already saved in the first stage; hand it
-     * on. If the stage's tabs aren't complete, the lead simply stays with its creator as a draft
-     * and they're taken to its edit page to finish it.
-     */
-    private function transferNewLead(\Illuminate\Http\Request $request, Lead $lead): RedirectResponse
-    {
-        try {
-            $record = app(LeadWorkflow::class)->transfer(
-                $lead,
-                $request->user(),
-                $request->filled('transfer_to_user_id') ? (int) $request->input('transfer_to_user_id') : null,
-                $request->input('transfer_remarks'),
-                $lead->workflow_stage_id,
-            );
-        } catch (WorkflowException $e) {
-            $message = "Lead \"{$lead->name}\" was saved as a draft but not transferred. " . $e->getMessage();
-
-            return LeadModuleAccess::canAccessLead($request->user(), $lead)
-                ? redirect()->route('admin.leads.edit', $lead)->with('error', $message)
-                : redirect()->route('admin.leads.index')->with('error', $message);
-        }
-
-        $message = $record->action === \App\Models\LeadTransfer::ACTION_COMPLETED
-            ? "Lead \"{$lead->name}\" created and its workflow completed."
-            : "Lead \"{$lead->name}\" created and transferred to {$record->toUser?->name} ({$record->to_role_name}).";
-
-        return redirect()->route('admin.leads.index')->with('success', $message);
     }
 
     /**
@@ -286,16 +177,11 @@ class LeadController extends Controller
         }
 
         $workflow = app(LeadWorkflow::class);
-        $currentStage = $workflow->stageFor($lead);
 
-        // Assigning within a stage only offers that stage's role — handing the lead to anyone else
-        // would lock out everyone who can actually work on it.
-        $employees = $currentStage
-            ? $workflow->eligibleUsers($currentStage)
-            : \App\Models\User::where('status', 'active')
-                ->whereHas('roles', fn ($q2) => $q2->where('name', '!=', 'Agent'))
-                ->orderBy('name')
-                ->get();
+        $employees = \App\Models\User::where('status', 'active')
+            ->whereHas('roles', fn ($q2) => $q2->where('name', '!=', 'Agent'))
+            ->orderBy('name')
+            ->get();
 
         $lead->load([
             'visits.employee',
@@ -315,35 +201,11 @@ class LeadController extends Controller
         $documentTypes = \App\Models\DocumentType::where('status', 'active')->ordered()->get();
         // Detail-page sections and report buttons per tab — see LeadWorkflow::tabAllows().
         $tabAllows = fn (string $module, bool $edit = false) => $workflow->tabAllows($user, $lead, $module, $edit);
-        $transferPanel = $this->transferPanelData($lead, $user, $workflow);
+        $assignmentPanel = $workflow->assignmentPanel($lead, $user);
 
         return view('admin.leads.show', compact(
-            'lead', 'employees', 'documentTypes', 'currentStage', 'tabAllows', 'transferPanel'
+            'lead', 'employees', 'documentTypes', 'tabAllows', 'assignmentPanel'
         ));
-    }
-
-    /**
-     * Everything the "Lead Transfer" section needs (shared by the Show and Edit pages).
-     *
-     * @return array<string, mixed>
-     */
-    private function transferPanelData(Lead $lead, ?\App\Models\User $user, LeadWorkflow $workflow): array
-    {
-        $stage = $workflow->stageFor($lead);
-        $next = $stage ? $workflow->nextStage($stage) : null;
-        $progress = $stage ? $workflow->stageProgress($lead, $stage) : [];
-
-        return [
-            'configured' => $workflow->activeStages()->isNotEmpty(),
-            'completed' => $workflow->isCompleted($lead),
-            'stage' => $stage,
-            'next' => $next,
-            'nextUsers' => $next ? $workflow->eligibleUsers($next) : collect(),
-            'progress' => $progress,
-            'isComplete' => $stage !== null && collect($progress)->every(fn ($t) => $t['status'] === 'completed'),
-            'canTransfer' => $workflow->canTransfer($user, $lead),
-            'lastTransfer' => $lead->transfers()->latest('transferred_at')->latest('id')->first(),
-        ];
     }
 
     /**
@@ -358,7 +220,7 @@ class LeadController extends Controller
         }
 
         $workflow = app(LeadWorkflow::class);
-        $transferPanel = $this->transferPanelData($lead, auth()->user(), $workflow);
+        $assignmentPanel = $workflow->assignmentPanel($lead, auth()->user());
         $canWorkOnLead = $workflow->canWorkOnLead(auth()->user(), $lead);
 
         $cities = City::where('status', 'active')->orderBy('name')->get();
@@ -371,7 +233,7 @@ class LeadController extends Controller
 
         $lead->load('leadDocuments.documentType');
 
-        return view('admin.leads.edit', compact('lead', 'cities', 'agents', 'loanProducts', 'constitutions', 'assessmentYears', 'masterBanks', 'documentTypes', 'transferPanel', 'canWorkOnLead'));
+        return view('admin.leads.edit', compact('lead', 'cities', 'agents', 'loanProducts', 'constitutions', 'assessmentYears', 'masterBanks', 'documentTypes', 'assignmentPanel', 'canWorkOnLead'));
     }
 
     /**
@@ -441,8 +303,8 @@ class LeadController extends Controller
      */
     public function update(UpdateLeadRequest $request, Lead $lead): RedirectResponse
     {
-        // Only whoever holds the lead's current stage (or a Super Admin) may change it — a previous
-        // stage's user loses this the moment the lead is transferred on.
+        // Only the employees assigned on this lead (or a Super Admin) may change it — and each of them
+        // only their own role's tabs (filterFieldsForUser() and the Savers' tab checks below).
         if (! LeadModuleAccess::canWorkOnLead($request->user(), $lead)) {
             abort(403, 'You do not have permission to edit this lead.');
         }
@@ -467,10 +329,10 @@ class LeadController extends Controller
             $this->saveDprReport($request, $lead, $dprReport);
         });
 
-        // "Transfer to Next Role" submits the whole form, so everything typed is saved first (above)
-        // and only then is the transfer attempted — a refused transfer still keeps the saved work.
-        if ($request->input('workflow_action') === 'transfer') {
-            return $this->performTransfer($request, $lead->fresh(), route('admin.leads.edit', $lead));
+        // "Submit & Transfer to Next Role" submits the whole form, so everything typed is saved
+        // first (above) and only then is the hand-over attempted — a refused submit keeps the work.
+        if ($request->input('workflow_action') === 'submit') {
+            return $this->performSubmit($request, $lead->fresh(), route('admin.leads.edit', $lead));
         }
 
         if ($request->input('workflow_action') === 'draft') {
@@ -595,7 +457,7 @@ class LeadController extends Controller
         if ($request->hasFile('documents')) {
             $this->authorize('documents.upload');
             if (! $this->tabEditable($request, $lead, 'documents')) {
-                abort(403, 'You cannot upload documents to this lead at its current stage.');
+                abort(403, 'You cannot upload documents to this lead — the Documents tab is not assigned to you.');
             }
         }
 
@@ -700,8 +562,7 @@ class LeadController extends Controller
     }
 
     /**
-     * Assign / reassign the lead to an employee. While the lead is in a workflow stage, only an active
-     * user of that stage's role is accepted, and the change is recorded in the transfer history.
+     * Assign lead to an employee (the lead's overall representative).
      */
     public function assign(\Illuminate\Http\Request $request, Lead $lead): RedirectResponse
     {
@@ -712,45 +573,38 @@ class LeadController extends Controller
             'notes' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        try {
-            app(LeadWorkflow::class)->reassign($lead, $request->user(), (int) $validated['employee_id'], $validated['notes'] ?? null);
-        } catch (WorkflowException $e) {
-            return redirect()->route('admin.leads.show', $lead)->with('error', $e->getMessage());
-        }
+        $lead->assignTo($validated['employee_id'], auth()->id() ?? \App\Models\User::first()?->id ?? 1, $validated['notes']);
 
         return redirect()->route('admin.leads.show', $lead)
             ->with('success', 'Lead assigned successfully.');
     }
 
     /**
-     * Transfers the lead to the selected user of the next workflow stage, or completes the
-     * workflow at the final stage (from the Lead detail page; the Edit page submits through
-     * update() so its unsaved changes are saved first).
+     * The current role's employee hands the lead to the next role (from the detail page; the Edit
+     * page submits through update() so its unsaved changes are saved first).
      */
-    public function transfer(\Illuminate\Http\Request $request, Lead $lead): RedirectResponse
+    public function submitRole(\Illuminate\Http\Request $request, Lead $lead): RedirectResponse
     {
         if (! LeadModuleAccess::canAccessLead($request->user(), $lead)) {
             abort(403, 'You do not have permission to act on this lead.');
         }
 
-        return $this->performTransfer($request, $lead, route('admin.leads.show', $lead));
+        return $this->performSubmit($request, $lead, route('admin.leads.show', $lead));
     }
 
-    private function performTransfer(\Illuminate\Http\Request $request, Lead $lead, string $backTo): RedirectResponse
+    private function performSubmit(\Illuminate\Http\Request $request, Lead $lead, string $backTo): RedirectResponse
     {
         $validated = $request->validate([
-            'transfer_to_user_id' => ['nullable', 'integer'],
-            'transfer_remarks' => ['nullable', 'string', 'max:1000'],
-            'transfer_stage_id' => ['nullable', 'integer'],
+            'submit_remarks' => ['nullable', 'string', 'max:1000'],
+            'submit_role_id' => ['nullable', 'integer'],
         ]);
 
         try {
-            $record = app(LeadWorkflow::class)->transfer(
+            $record = app(LeadWorkflow::class)->submit(
                 $lead,
                 $request->user(),
-                isset($validated['transfer_to_user_id']) ? (int) $validated['transfer_to_user_id'] : null,
-                $validated['transfer_remarks'] ?? null,
-                isset($validated['transfer_stage_id']) ? (int) $validated['transfer_stage_id'] : null,
+                $validated['submit_remarks'] ?? null,
+                isset($validated['submit_role_id']) ? (int) $validated['submit_role_id'] : null,
             );
         } catch (WorkflowException $e) {
             if ($e->getCode() === 403) {
@@ -761,15 +615,40 @@ class LeadController extends Controller
         }
 
         $message = $record->action === \App\Models\LeadTransfer::ACTION_COMPLETED
-            ? "Workflow completed for lead \"{$lead->name}\"."
-            : "Lead transferred to {$record->toUser?->name} ({$record->to_stage_name}).";
+            ? "{$record->from_role_name} submitted — all roles are done for lead \"{$lead->name}\"."
+            : "Lead \"{$lead->name}\" submitted and transferred to {$record->toUser?->name} ({$record->to_role_name}).";
 
         // The sender usually can't open the lead any more, so land them on their list.
-        $user = $request->user();
-        $stillVisible = LeadModuleAccess::canAccessLead($user, $lead->fresh());
+        $stillVisible = LeadModuleAccess::canAccessLead($request->user(), $lead->fresh());
 
         return redirect()->to($stillVisible ? route('admin.leads.show', $lead) : route('admin.leads.index'))
             ->with('success', $message);
+    }
+
+    /**
+     * Gives one role's tabs on this lead to another employee of that role (Super Admin or
+     * leads.assign). The change is kept in the lead's assignment history.
+     */
+    public function assignRole(\Illuminate\Http\Request $request, Lead $lead, \App\Models\Role $role): RedirectResponse
+    {
+        $workflow = app(LeadWorkflow::class);
+        if (! $workflow->isSuperAdmin($request->user()) && ! $request->user()->can('leads.assign')) {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'user_id' => ['required', 'integer'],
+            'remarks' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        try {
+            $record = $workflow->reassign($lead, $role, $request->user(), (int) $validated['user_id'], $validated['remarks'] ?? null);
+        } catch (WorkflowException $e) {
+            return redirect()->route('admin.leads.show', $lead)->with('error', $e->getMessage());
+        }
+
+        return redirect()->route('admin.leads.show', $lead)
+            ->with('success', "{$role->name} tabs assigned to {$record->toUser?->name}.");
     }
 
     /**

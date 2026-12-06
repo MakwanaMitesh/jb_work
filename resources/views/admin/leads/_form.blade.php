@@ -2,30 +2,43 @@
 @php $lead = $lead ?? null; @endphp
 
 @php
-    // Which tabs this user gets on this lead: 'edit', 'view' (read-only) or null (not rendered at
-    // all) — decided by the lead workflow, see App\Services\LeadWorkflow::tabAccess(). Every save is
-    // re-checked server-side; this only decides what is shown.
+    // Which tabs this user gets on this lead: 'edit', or null (not rendered at all) — a tab user sees
+    // only the tabs of the role(s) they're assigned for (App\Services\LeadWorkflow::tabAccess()).
+    // Every save is re-checked server-side; this only decides what is shown.
     $leadTabs = \App\Support\LeadModuleAccess::tabAccess(auth()->user(), $lead);
-    // Completion dots only mean something once the lead exists (not on the Create page).
-    $tabProgress = empty($transferPanel['creating']) ? collect($transferPanel['progress'] ?? [])->keyBy('key') : collect();
-    $formStage = $transferPanel['stage'] ?? null;
+
+    // Completion dots on the tabs, once the lead exists.
+    $tabProgress = collect();
+    if ($lead && ! empty($assignmentPanel['configured'])) {
+        $visibleTabs = array_keys(array_filter($leadTabs));
+        $tabProgress = collect(app(\App\Services\LeadWorkflow::class)->tabProgress($lead, $visibleTabs))->keyBy('key');
+    }
+
+    $leadWorkflow = app(\App\Services\LeadWorkflow::class);
+    $formUser = auth()->user();
+    $myLeadRole = null;
+    if ($formUser && $leadWorkflow->isWorkflowUser($formUser)) {
+        if ($lead) {
+            $myLeadRole = $leadWorkflow->isCurrentHolder($formUser, $lead) ? $leadWorkflow->currentRole($lead) : null;
+        } elseif (($first = $leadWorkflow->firstRole()) && $leadWorkflow->activeRoleIds($formUser)->contains($first->id)) {
+            $myLeadRole = $first;
+        }
+    }
 @endphp
 
 <div class="jb-card" style="overflow:hidden">
 
-    @if ($lead && ! empty($transferPanel['configured']))
+    @if ($myLeadRole)
         <div class="alert alert-info d-flex flex-wrap align-items-center gap-2 mb-0 rounded-0 border-0" style="font-size:var(--text-sm)">
             <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-            @if ($formStage)
-                <span>
-                    Current Stage: <strong>{{ $formStage->name }}</strong> (Role: {{ $formStage->role?->name }})
-                    · Assigned to: <strong>{{ $lead->assignedEmployee?->name ?? 'Unassigned' }}</strong>
-                    @if (! in_array('edit', $leadTabs, true))
-                        — you can view this lead but not change it.
-                    @endif
-                </span>
-            @else
-                <span>Workflow <strong>completed</strong> — this lead is read-only for workflow users.</span>
+            <span>
+                You are working as <strong>{{ $myLeadRole->name }}</strong> —
+                only your tabs are shown: {{ implode(', ', \App\Support\LeadTabs::labels($myLeadRole->leadTabs())) }}.
+            </span>
+            @if ($lead)
+                <span class="ms-auto d-inline-flex align-items-center gap-2">Your deadline: @include('admin.leads.partials.deadline-countdown', ['deadline' => $lead->deadline])</span>
+            @elseif ($myLeadRole->sla_days)
+                <span class="ms-auto">You'll have {{ $myLeadRole->sla_days }} {{ Str::plural('day', $myLeadRole->sla_days) }} from creation.</span>
             @endif
         </div>
     @endif
@@ -1325,7 +1338,7 @@ document.addEventListener('DOMContentLoaded', function() {
         });
         const note = document.createElement('div');
         note.className = 'jb-alert jb-alert-info mb-3';
-        note.textContent = 'Read-only — this tab belongs to another workflow stage.';
+        note.textContent = 'Read-only — this tab belongs to another role.';
         panel.prepend(note);
     });
 

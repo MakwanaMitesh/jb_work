@@ -125,12 +125,9 @@
                                         @can('rough_leads.convert')
                                             @if (! $roughLead->isConverted())
                                                 <li>
-                                                    <form method="POST" action="{{ route('admin.rough-leads.convert', $roughLead) }}" onsubmit="return confirm('Convert this Rough Lead into a Main Lead? This cannot be undone.');">
-                                                        @csrf
-                                                        <button type="submit" class="dropdown-item">
-                                                            <span>Convert to Main Lead</span>
-                                                        </button>
-                                                    </form>
+                                                    <a href="{{ route('admin.rough-leads.convert.form', $roughLead) }}" class="dropdown-item">
+                                                        <span>Convert to Main Lead</span>
+                                                    </a>
                                                 </li>
                                             @elseif ($roughLead->converted_lead_id)
                                                 <li>

@@ -21,7 +21,7 @@
         @include('admin.leads._form', ['lead' => $lead])
 
         <div class="mt-4">
-            @include('admin.leads.partials.workflow-transfer', ['transferMode' => 'inline'])
+            @include('admin.leads.partials.role-assignments', ['inForm' => true])
         </div>
 
         <div class="d-flex flex-wrap align-items-center gap-3">

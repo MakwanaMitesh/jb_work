@@ -23,9 +23,10 @@ class PendencyController extends Controller
     {
         $this->authorize('pendency.view');
 
-        $query = Lead::query()->with(['city', 'assignedEmployee']);
+        $query = Lead::query()->with(['city', 'assignedEmployee', 'currentRole', 'roleAssignments.user']);
 
         $user = request()->user();
+        $canFilterEmployee = app(\App\Services\LeadWorkflow::class)->isSuperAdmin($user);
         \App\Support\LeadModuleAccess::scopeVisibleTo($query, $user);
 
         if ($search = request('search')) {
@@ -37,8 +38,19 @@ class PendencyController extends Controller
         if ($cityId = request('city_id')) {
             $query->where('city_id', $cityId);
         }
-        if ($employeeId = request('assigned_employee_id')) {
-            $query->where('assigned_employee_id', $employeeId);
+        if ($canFilterEmployee && ($employeeId = request('assigned_employee_id'))) {
+            $query->where(function ($q) use ($employeeId) {
+                $q->where(function ($wf) use ($employeeId) {
+                    $wf->whereNotNull('current_role_id')
+                        ->whereNull('workflow_completed_at')
+                        ->whereHas('roleAssignments', fn ($ra) => $ra
+                            ->where('user_id', $employeeId)
+                            ->whereColumn('lead_role_assignments.role_id', 'leads.current_role_id'));
+                })->orWhere(function ($legacy) use ($employeeId) {
+                    $legacy->whereNull('current_role_id')
+                        ->where('assigned_employee_id', $employeeId);
+                });
+            });
         }
 
         $leads = $query->orderByDesc('created_at')->orderByDesc('id')->get();
@@ -59,12 +71,12 @@ class PendencyController extends Controller
         $completedLeads = count(array_filter($summaries, fn ($s) => $s['pending'] === 0 && $s['completed'] > 0));
 
         $cities = City::where('status', 'active')->orderBy('name')->get();
-        $employees = User::where('status', 'active')->orderBy('name')->get();
+        $employees = $canFilterEmployee ? User::where('status', 'active')->orderBy('name')->get() : collect();
         $moduleLabels = $summaries ? array_unique(array_merge(...array_column($summaries, 'pending_modules'))) : [];
         sort($moduleLabels);
 
         return view('admin.pendency.index', compact(
-            'summaries', 'totalActiveLeads', 'leadsWithPendingWork', 'totalPendingItems', 'completedLeads', 'cities', 'employees', 'moduleLabels'
+            'summaries', 'totalActiveLeads', 'leadsWithPendingWork', 'totalPendingItems', 'completedLeads', 'cities', 'employees', 'moduleLabels', 'canFilterEmployee'
         ));
     }
 

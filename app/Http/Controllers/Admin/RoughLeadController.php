@@ -126,7 +126,7 @@ class RoughLeadController extends Controller
      * Lead it produced; a Rough Lead that already has that reference cannot
      * be converted again.
      */
-    public function convert(RoughLead $roughLead): RedirectResponse
+    public function convert(\Illuminate\Http\Request $request, RoughLead $roughLead): RedirectResponse
     {
         $this->authorize('rough_leads.convert');
 
@@ -135,30 +135,60 @@ class RoughLeadController extends Controller
                 ->with('error', 'This Rough Lead has already been converted to a Main Lead.');
         }
 
-        $lead = Lead::create([
-            'name' => $roughLead->full_name,
-            'email' => $roughLead->email,
-            'mobile_number' => $roughLead->mobile_number,
-            'alternate_mobile_number' => $roughLead->alternate_mobile_number,
-            'city_id' => $roughLead->city_id,
-            'assigned_employee_id' => $roughLead->assigned_employee_id,
-            'source' => $roughLead->source,
-            'status' => 'new',
-            'notes' => trim(
-                'Converted from Rough Lead #' . $roughLead->id
-                . ($roughLead->loan_requirement ? ' — Requirement: ' . $roughLead->loan_requirement : '')
-                . ($roughLead->description ? "\n\n" . $roughLead->description : '')
-            ),
-        ]);
+        // One employee for every role that has lead tabs — they all start on the lead at once.
+        $workflow = app(\App\Services\LeadWorkflow::class);
+        $selection = (array) $request->input('role_assignments', []);
+        if ($errors = $workflow->validateSelection($selection)) {
+            return redirect()->route('admin.rough-leads.convert.form', $roughLead)->withInput()->withErrors($errors);
+        }
 
-        $roughLead->update([
-            'converted_lead_id' => $lead->id,
-            'converted_at' => now(),
-            'status' => 'converted',
-        ]);
+        $lead = \Illuminate\Support\Facades\DB::transaction(function () use ($roughLead, $workflow, $selection, $request) {
+            $lead = Lead::create([
+                'name' => $roughLead->full_name,
+                'email' => $roughLead->email,
+                'mobile_number' => $roughLead->mobile_number,
+                'alternate_mobile_number' => $roughLead->alternate_mobile_number,
+                'city_id' => $roughLead->city_id,
+                'assigned_employee_id' => $roughLead->assigned_employee_id,
+                'source' => $roughLead->source,
+                'status' => 'new',
+                'notes' => trim(
+                    'Converted from Rough Lead #' . $roughLead->id
+                    . ($roughLead->loan_requirement ? ' — Requirement: ' . $roughLead->loan_requirement : '')
+                    . ($roughLead->description ? "\n\n" . $roughLead->description : '')
+                ),
+            ]);
+
+            $workflow->assignNewLead($lead, $selection, $request->user(), $request->input('remarks'));
+
+            $roughLead->update([
+                'converted_lead_id' => $lead->id,
+                'converted_at' => now(),
+                'status' => 'converted',
+            ]);
+
+            return $lead;
+        });
 
         return redirect()->route('admin.rough-leads.show', $roughLead)
             ->with('success', "Rough Lead \"{$roughLead->full_name}\" converted to Main Lead successfully.");
+    }
+
+    /**
+     * The conversion page: choose, for every role that has lead tabs, which employee works it.
+     */
+    public function convertForm(RoughLead $roughLead): View|RedirectResponse
+    {
+        $this->authorize('rough_leads.convert');
+
+        if ($roughLead->isConverted()) {
+            return redirect()->route('admin.rough-leads.show', $roughLead)
+                ->with('error', 'This Rough Lead has already been converted to a Main Lead.');
+        }
+
+        $assignmentPanel = app(\App\Services\LeadWorkflow::class)->assignmentPanel(null, auth()->user());
+
+        return view('admin.rough_leads.convert', compact('roughLead', 'assignmentPanel'));
     }
 
     protected function employeeOptions()

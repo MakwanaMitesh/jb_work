@@ -26,14 +26,6 @@ class Lead extends Model
     public const STATUS_CANCELLED = 'cancelled';
     public const STATUS_LOST = 'lost';
 
-    public const WORKFLOW_IN_PROGRESS = 'in_progress';
-    public const WORKFLOW_COMPLETED = 'completed';
-
-    public const WORKFLOW_STATUSES = [
-        self::WORKFLOW_IN_PROGRESS => 'In Progress',
-        self::WORKFLOW_COMPLETED => 'Completed',
-    ];
-
     public const STATUSES = [
         self::STATUS_NEW => 'New',
         self::STATUS_CONTACTED => 'Contacted',
@@ -160,7 +152,8 @@ class Lead extends Model
         'date_of_birth' => 'date',
         'assigned_at' => 'datetime',
         'deadline' => 'datetime',
-        'last_transferred_at' => 'datetime',
+        'role_started_at' => 'datetime',
+        'workflow_completed_at' => 'datetime',
     ];
 
     public function getFormattedItrDetailsAttribute(): array
@@ -213,21 +206,12 @@ class Lead extends Model
             }
         });
 
-        // Every new lead enters the first stage of the Admin-configured workflow (see LeadWorkflow).
-        static::creating(function ($lead) {
-            if (empty($lead->workflow_stage_id)) {
-                app(\App\Services\LeadWorkflow::class)->prepareNewLead($lead, auth()->user());
-            }
-        });
-
         static::created(function ($lead) {
             $lead->logActivity(
                 auth()->id() ?? User::first()?->id ?? 1,
                 'created',
                 'Lead created'
             );
-
-            app(\App\Services\LeadWorkflow::class)->recordCreation($lead, auth()->user());
         });
 
         static::updated(function ($lead) {
@@ -426,15 +410,23 @@ class Lead extends Model
     }
 
     /**
-     * The workflow stage this lead is currently in (null once its workflow is complete).
+     * The role holding this lead right now (null before the workflow starts and once it's done).
      */
-    public function workflowStage(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    public function currentRole(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
-        return $this->belongsTo(LeadWorkflowStage::class, 'workflow_stage_id');
+        return $this->belongsTo(Role::class, 'current_role_id');
     }
 
     /**
-     * Permanent workflow history (creation, transfers, reassignments, completion), oldest first.
+     * The employee chosen for each role's tabs on this lead (see LeadWorkflow).
+     */
+    public function roleAssignments(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(LeadRoleAssignment::class);
+    }
+
+    /**
+     * Permanent history of who was given which role's tabs on this lead, oldest first.
      */
     public function transfers(): \Illuminate\Database\Eloquent\Relations\HasMany
     {

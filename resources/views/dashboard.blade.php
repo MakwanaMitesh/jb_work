@@ -386,6 +386,61 @@
             </div>
         </div>
 
+        {{-- Role Deadlines: each lead's current role and its countdown (see LeadWorkflow) --}}
+        @if (isset($roleDeadlineSummary) && $roleDeadlineSummary->isNotEmpty())
+            <div class="jb-card p-4 mb-4" id="role-deadlines">
+                <div class="mb-3">
+                    <h3 class="jb-section-title m-0">Role Deadlines</h3>
+                    <p class="mb-0" style="font-size:var(--text-xs);color:var(--slate-500)">Which role has each lead now, and how long it has left. A role's countdown starts when the lead reaches it.</p>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    @foreach ($roleDeadlineSummary as $sum)
+                        <div class="col-6 col-lg-3">
+                            <div class="jb-stat-tile">
+                                <span class="jb-stat-label">{{ $sum->role->name }} <span class="jb-muted fw-normal">({{ $sum->role->sla_days ? $sum->role->sla_days . 'd' : 'no deadline' }})</span></span>
+                                <span class="jb-stat-value">{{ $sum->total }} {{ Str::plural('lead', $sum->total) }}</span>
+                                <div class="d-flex flex-wrap gap-1 mt-1">
+                                    @if ($sum->overdue)<span class="jb-badge jb-badge-xs jb-badge-rose">{{ $sum->overdue }} overdue</span>@endif
+                                    @if ($sum->due_soon)<span class="jb-badge jb-badge-xs jb-badge-amber">{{ $sum->due_soon }} due in 24h</span>@endif
+                                    @if (! $sum->overdue && ! $sum->due_soon && $sum->total)<span class="jb-badge jb-badge-xs jb-badge-emerald">on track</span>@endif
+                                </div>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+
+                @if ($roleDeadlineLeads->isNotEmpty())
+                    <div class="table-responsive" style="max-height:24rem;overflow-y:auto">
+                        <table class="jb-table jb-table-compact">
+                            <thead>
+                                <tr>
+                                    <th>Lead</th>
+                                    <th>Current Role</th>
+                                    <th>Employee</th>
+                                    <th>Started</th>
+                                    <th>Deadline</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach ($roleDeadlineLeads as $dlLead)
+                                    <tr>
+                                        <td><a href="{{ route('admin.leads.show', $dlLead) }}" class="jb-lead-link fw-semibold">{{ $dlLead->name }}</a></td>
+                                        <td>{{ $dlLead->currentRole?->name }}</td>
+                                        <td>{{ $dlLead->roleAssignments->firstWhere('role_id', $dlLead->current_role_id)?->user?->name ?? 'Not assigned' }}</td>
+                                        <td class="text-nowrap">{{ $dlLead->role_started_at?->format('d M, h:i A') ?? '—' }}</td>
+                                        <td class="text-nowrap">@include('admin.leads.partials.deadline-countdown', ['deadline' => $dlLead->deadline])</td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @else
+                    <p class="jb-muted m-0" style="font-size:var(--text-sm)">No leads are waiting on a role right now.</p>
+                @endif
+            </div>
+        @endif
+
         {{-- 4. Recent Leads List --}}
         <div class="jb-card p-4 mb-4">
             <div class="d-flex align-items-center justify-content-between mb-3">
@@ -1035,24 +1090,13 @@
                                     </td>
 
                                     {{-- Deadline --}}
-                                    <td class="py-2 px-3">
+                                    <td class="py-2 px-3 text-nowrap">
                                         @if ($hasLeadDeadline)
                                             @php $dlParsed = \Illuminate\Support\Carbon::parse($lead->deadline); @endphp
-                                            @if ($isOverdue)
-                                                <span class="jb-badge jb-badge-xs jb-badge-rose d-inline-flex align-items-center gap-1" title="Overdue deadline">
-                                                    <svg width="10" height="10" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                                                    {{ $dlParsed->format('d M Y') }}
-                                                </span>
-                                                <span class="d-block text-danger fw-bold" style="font-size:.625rem">Overdue</span>
-                                            @elseif ($isDueToday)
-                                                <span class="jb-badge jb-badge-xs jb-badge-amber d-inline-flex align-items-center gap-1" title="Due today">
-                                                    <svg width="10" height="10" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                                                    {{ $dlParsed->format('d M Y') }}
-                                                </span>
-                                                <span class="d-block text-warning fw-bold" style="font-size:.625rem">Due Today</span>
-                                            @else
+                                            <div class="d-flex flex-column align-items-start gap-1">
                                                 <span style="color:var(--slate-700)">{{ $dlParsed->format('d M Y') }}</span>
-                                            @endif
+                                                @include('admin.leads.partials.deadline-countdown', ['deadline' => $dlParsed])
+                                            </div>
                                         @else
                                             <span style="color:var(--slate-400)">—</span>
                                         @endif

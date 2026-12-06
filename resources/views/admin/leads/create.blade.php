@@ -20,7 +20,7 @@
         @include('admin.leads._form')
 
         <div class="mt-4">
-            @include('admin.leads.partials.workflow-transfer', ['lead' => null, 'transferMode' => 'inline'])
+            @include('admin.leads.partials.role-assignment-picker')
         </div>
 
         <div class="d-flex align-items-center gap-3">

@@ -183,12 +183,13 @@ class ProductConstitutionWorkflowTest extends TestCase
             ->post(route('admin.leads.store'), $this->validPayload());
         $response->assertRedirect(route('admin.leads.index'));
 
-        // 2. Invalid: HL + Proprietorship (Not configured/mapped yet)
+        // 2. HL + Proprietorship is also allowed now that product-constitution mapping condition is removed
         $response = $this->actingAs($this->admin)
             ->post(route('admin.leads.store'), $this->validPayload([
+                'name' => 'Proprietor Lead',
                 'constitution_id' => $this->proprietorConst->id
             ]));
-        $response->assertSessionHasErrors(['loan_product_id']);
+        $response->assertRedirect(route('admin.leads.index'));
 
         // 3. Inactive Product cannot be selected
         $inactiveProduct = LoanProduct::create([

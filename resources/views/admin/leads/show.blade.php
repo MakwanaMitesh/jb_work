@@ -11,23 +11,16 @@
                 <div class="d-flex align-items-center gap-3">
                     <h1 class="jb-page-title" style="line-height:1">{{ $lead->name }}</h1>
                     <span class="jb-badge jb-badge-slate">#LD-{{ str_pad($lead->id, 5, '0', STR_PAD_LEFT) }}</span>
-                    @if ($currentStage)
-                        <span class="jb-badge jb-badge-indigo" title="Role: {{ $currentStage->role?->name }}">
-                            Stage: {{ $currentStage->name }}
-                        </span>
-                        @if ($lead->deadline)
-                            @if ($lead->deadline->isPast())
-                                <span class="jb-badge jb-badge-rose" title="Deadline was {{ $lead->deadline->format('d M Y, h:i A') }}">
-                                    Overdue
-                                </span>
-                            @else
-                                <span class="jb-badge jb-badge-amber" title="Deadline">
-                                    Due {{ $lead->deadline->format('d M Y') }}
-                                </span>
-                            @endif
+                    @if ($lead->deadline)
+                        @if ($lead->deadline->isPast())
+                            <span class="jb-badge jb-badge-rose" title="Deadline was {{ $lead->deadline->format('d M Y, h:i A') }}">
+                                Overdue
+                            </span>
+                        @else
+                            <span class="jb-badge jb-badge-amber" title="Deadline">
+                                Due {{ $lead->deadline->format('d M Y') }}
+                            </span>
                         @endif
-                    @elseif ($lead->workflow_status === \App\Models\Lead::WORKFLOW_COMPLETED)
-                        <span class="jb-badge jb-badge-emerald">Workflow Complete</span>
                     @endif
                 </div>
                 <div class="d-flex flex-wrap align-items-center gap-3 mt-1" style="font-size:var(--text-sm);color:var(--slate-500)">
@@ -133,7 +126,7 @@
         </div>
     </div>
 
-    @include('admin.leads.partials.workflow-transfer', ['transferMode' => 'standalone'])
+    @include('admin.leads.partials.role-assignments')
 
     <div class="jb-card mb-4" style="overflow:hidden">
         <div class="jb-tabs">
@@ -825,13 +818,13 @@
                                         @if (!empty($loan['bank_name']) || !empty($loan['loan_amount']))
                                             <tr>
                                                 <td class="text-center fw-semibold" style="color:var(--slate-400)">{{ $index + 1 }}</td>
-                                                <td class="jb-cell-strong">{{ $loan['bank_name'] ?: '—' }}</td>
-                                                <td>{{ $loan['loan_type'] ?: '—' }}</td>
-                                                <td class="fw-bold" style="color:var(--rose-600)">{{ $loan['loan_amount'] ?: '—' }}</td>
-                                                <td>{{ $loan['disburse_date'] ?: '—' }}</td>
-                                                <td>{{ $loan['emi'] ?: '—' }}</td>
-                                                <td class="fw-semibold">{{ $loan['outstanding_amount'] ?: '—' }}</td>
-                                                <td>{{ $loan['tenure'] ?: '—' }}</td>
+                                                <td class="jb-cell-strong">{{ ($loan['bank_name'] ?? null) ?: '—' }}</td>
+                                                <td>{{ ($loan['loan_type'] ?? null) ?: '—' }}</td>
+                                                <td class="fw-bold" style="color:var(--rose-600)">{{ ($loan['loan_amount'] ?? null) ?: '—' }}</td>
+                                                <td>{{ ($loan['disburse_date'] ?? null) ?: '—' }}</td>
+                                                <td>{{ ($loan['emi'] ?? null) ?: '—' }}</td>
+                                                <td class="fw-semibold">{{ ($loan['outstanding_amount'] ?? null) ?: '—' }}</td>
+                                                <td>{{ ($loan['tenure'] ?? null) ?: '—' }}</td>
                                             </tr>
                                         @endif
                                     @endforeach
@@ -1018,11 +1011,11 @@
         </div>
     </div>
 
-    <!-- Workflow History (permanent, read-only — see App\Models\LeadTransfer) -->
+    <!-- Assignment History (permanent, read-only — see App\Models\LeadTransfer) -->
     @if ($lead->transfers->isNotEmpty())
         <div class="jb-card mb-4" style="overflow:hidden" id="workflow-history">
             <div class="jb-card-header">
-                <h3 class="jb-section-title m-0">Workflow History</h3>
+                <h3 class="jb-section-title m-0">Assignment History</h3>
             </div>
             <div class="table-responsive">
                 <table class="jb-table">
@@ -1030,9 +1023,11 @@
                         <tr>
                             <th>Date &amp; Time</th>
                             <th>Action</th>
-                            <th>From (Role / User)</th>
-                            <th>To (Role / User)</th>
+                            <th>Role</th>
+                            <th>From</th>
+                            <th>To</th>
                             <th>By</th>
+                            <th>Deadline</th>
                             <th>Remarks</th>
                         </tr>
                     </thead>
@@ -1040,7 +1035,7 @@
                         @foreach ($lead->transfers->sortByDesc(fn ($t) => [$t->transferred_at, $t->id]) as $transfer)
                             @php
                                 $actionBadge = match ($transfer->action) {
-                                    'created' => 'jb-badge-blue',
+                                    'assigned', 'created' => 'jb-badge-blue',
                                     'transferred' => 'jb-badge-indigo',
                                     'reassigned' => 'jb-badge-purple',
                                     'completed' => 'jb-badge-emerald',
@@ -1050,18 +1045,17 @@
                             <tr>
                                 <td class="text-nowrap">{{ $transfer->transferred_at->format('d M Y, h:i A') }}</td>
                                 <td><span class="jb-badge jb-badge-sm {{ $actionBadge }}">{{ $transfer->actionLabel() }}</span></td>
-                                <td>
-                                    @if ($transfer->from_stage_name)
-                                        <div class="fw-semibold">{{ $transfer->from_role_name }} <span class="jb-muted fw-normal">· {{ $transfer->from_stage_name }}</span></div>
-                                        <div class="jb-muted" style="font-size:var(--text-xs)">{{ $transfer->fromUser?->name ?? 'Unassigned' }}</div>
+                                <td class="fw-semibold">
+                                    @if (in_array($transfer->action, ['transferred', 'completed'], true))
+                                        {{ $transfer->from_role_name }}{{ $transfer->to_role_name ? ' → ' . $transfer->to_role_name : '' }}
                                     @else
-                                        <span class="jb-muted">—</span>
+                                        {{ $transfer->to_role_name ?? $transfer->from_role_name ?? '—' }}
                                     @endif
                                 </td>
+                                <td>{{ $transfer->fromUser?->name ?? '—' }}</td>
                                 <td>
-                                    @if ($transfer->to_stage_name)
-                                        <div class="fw-semibold">{{ $transfer->to_role_name }} <span class="jb-muted fw-normal">· {{ $transfer->to_stage_name }}</span></div>
-                                        <div class="jb-muted" style="font-size:var(--text-xs)">{{ $transfer->toUser?->name ?? 'Unassigned (role pool)' }}</div>
+                                    @if ($transfer->toUser)
+                                        {{ $transfer->toUser->name }}
                                     @elseif ($transfer->action === 'completed')
                                         <span class="jb-badge jb-badge-sm jb-badge-emerald">Workflow completed</span>
                                     @else
@@ -1069,6 +1063,17 @@
                                     @endif
                                 </td>
                                 <td>{{ $transfer->transferrer?->name ?? 'System' }}</td>
+                                <td class="text-nowrap">
+                                    @if ($transfer->due_at)
+                                        @if ($transfer->transferred_at->lte($transfer->due_at))
+                                            <span class="jb-badge jb-badge-sm jb-badge-emerald">On time</span>
+                                        @else
+                                            <span class="jb-badge jb-badge-sm jb-badge-rose">Late by {{ $transfer->transferred_at->diffForHumans($transfer->due_at, ['syntax' => \Carbon\CarbonInterface::DIFF_ABSOLUTE, 'parts' => 2]) }}</span>
+                                        @endif
+                                    @else
+                                        <span class="jb-muted">—</span>
+                                    @endif
+                                </td>
                                 <td style="white-space:normal;max-width:18rem">{{ $transfer->remarks ?? '—' }}</td>
                             </tr>
                         @endforeach

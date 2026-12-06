@@ -17,6 +17,8 @@ class Role extends SpatieRole
         'description',
         'is_active',
         'sla_days',
+        'lead_tabs',
+        'lead_step',
     ];
 
     /**
@@ -28,6 +30,9 @@ class Role extends SpatieRole
     {
         return [
             'is_active' => 'boolean',
+            'lead_tabs' => 'array',
+            'lead_step' => 'integer',
+            'sla_days' => 'integer',
         ];
     }
 
@@ -37,6 +42,16 @@ class Role extends SpatieRole
      * @var list<string>
      */
     public const PROTECTED_ROLES = ['Admin'];
+
+    /**
+     * Lead tabs (see App\Support\LeadTabs) this role fills in, in form order.
+     *
+     * @return array<int, string>
+     */
+    public function leadTabs(): array
+    {
+        return \App\Support\LeadTabs::sorted($this->lead_tabs ?? []);
+    }
 
     public function isProtected(): bool
     {

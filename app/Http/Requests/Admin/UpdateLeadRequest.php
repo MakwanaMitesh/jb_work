@@ -159,17 +159,6 @@ class UpdateLeadRequest extends FormRequest
                 }
             }
 
-            if ($productId && $constitutionId) {
-                $exists = \DB::table('loan_product_constitutions')
-                    ->where('loan_product_id', $productId)
-                    ->where('constitution_id', $constitutionId)
-                    ->where('status', 'active')
-                    ->exists();
-                if (!$exists) {
-                    $validator->errors()->add('loan_product_id', 'Selected loan product is not available for the selected customer constitution.');
-                }
-            }
-
             $this->validateLeadDocuments($validator);
         });
     }
