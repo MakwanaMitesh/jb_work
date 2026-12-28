@@ -37,6 +37,20 @@ use App\Support\StockStatementData;
  */
 class PendencyService
 {
+    /** Required Document Master types, read once per request (not once per lead). */
+    private ?\Illuminate\Support\Collection $requiredDocumentTypes = null;
+
+    /**
+     * While summaries() runs for one user: their permission answers, so ~100 permission checks are
+     * made once for the list instead of once per lead. Null otherwise.
+     *
+     * @var array{tabs: array<string, bool>, subs: array<string, bool>}|null
+     */
+    private ?array $permissionMemo = null;
+
+    /** Everything forLead() reads, so a list of leads is loaded in a few queries instead of ~12 per lead. */
+    public const RELATIONS = ['dprReport', 'cmaProfile', 'opinionReport', 'stockStatement', 'applicationForm', 'bank', 'loanProduct', 'leadDocuments.documentType'];
+
     /**
      * @param User|null $user when given, modules the user lacks "{module}.view" for are dropped
      *        entirely (not shown as "na" — the user shouldn't learn the module exists at all), and
@@ -47,7 +61,7 @@ class PendencyService
      */
     public function forLead(Lead $lead, ?User $user = null): array
     {
-        $lead->loadMissing(['dprReport', 'cmaProfile', 'opinionReport', 'stockStatement', 'leadDocuments.documentType']);
+        $lead->loadMissing(self::RELATIONS);
 
         $modules = array_filter([
             $this->detailsSheet($lead),
@@ -67,7 +81,9 @@ class PendencyService
             // Same rule as the Lead form: a tab the user can't see (by permission or, for workflow
             // users, because their role's stages don't include it) is dropped entirely. Two pendency
             // keys differ from their permission module key — LeadTabs translates them.
-            $tabAccess = LeadModuleAccess::tabAccess($user, $lead);
+            $tabAccess = $this->permissionMemo
+                ? app(LeadWorkflow::class)->tabAccess($user, $lead, $this->permissionMemo['tabs'])
+                : LeadModuleAccess::tabAccess($user, $lead);
             $modules = array_filter($modules, fn ($m) => ($tabAccess[LeadTabs::keyForPendency($m['key']) ?? $m['key']] ?? null) !== null);
             foreach ($modules as &$m) {
                 $permissionKey = LeadTabs::keyForPendency($m['key']) ?? $m['key'];
@@ -79,7 +95,7 @@ class PendencyService
                 }
                 $m['subsections'] = array_values(array_filter(
                     $m['subsections'],
-                    fn ($sub) => LeadModuleAccess::canViewSubsection($user, $permissionKey, $sub['key'])
+                    fn ($sub) => $this->canViewSubsection($user, $permissionKey, $sub['key'])
                 ));
             }
             unset($m);
@@ -113,18 +129,56 @@ class PendencyService
      */
     public function summaries(\Illuminate\Support\Collection $leads, ?User $user = null): array
     {
-        return $leads->map(function (Lead $lead) use ($user) {
-            $result = $this->forLead($lead, $user);
-            $pendingModules = array_values(array_map(
-                fn ($m) => $m['label'],
-                array_filter($result['modules'], fn ($m) => $m['pending_count'] > 0)
-            ));
+        // One query per relation for the whole list.
+        (new \Illuminate\Database\Eloquent\Collection($leads->all()))->loadMissing(self::RELATIONS);
+        if ($user) {
+            app(LeadWorkflow::class)->primeQueryTabs($leads->pluck('id'));
+        }
 
-            return ['lead' => $lead, 'pending' => $result['pending'], 'completed' => $result['completed'], 'pending_modules' => $pendingModules];
-        })->all();
+        $this->rememberPermissions($user);
+
+        try {
+            return $leads->map(function (Lead $lead) use ($user) {
+                $result = $this->forLead($lead, $user);
+                $pendingModules = array_values(array_map(
+                    fn ($m) => $m['label'],
+                    array_filter($result['modules'], fn ($m) => $m['pending_count'] > 0)
+                ));
+
+                return ['lead' => $lead, 'pending' => $result['pending'], 'completed' => $result['completed'], 'pending_modules' => $pendingModules];
+            })->all();
+        } finally {
+            $this->forgetPermissions();
+        }
     }
 
     // ---- helpers ---------------------------------------------------------
+
+    /**
+     * Work out $user's tab / subsection permissions once for the forLead() calls that follow (a list
+     * of leads). Call forgetPermissions() when done if the service is kept around.
+     */
+    public function rememberPermissions(?User $user): void
+    {
+        $this->permissionMemo = $user ? [
+            'tabs' => collect(LeadTabs::keys())->mapWithKeys(fn ($key) => [$key => $user->can("{$key}.view")])->all(),
+            'subs' => [],
+        ] : null;
+    }
+
+    public function forgetPermissions(): void
+    {
+        $this->permissionMemo = null;
+    }
+
+    private function canViewSubsection(User $user, string $module, string $key): bool
+    {
+        if ($this->permissionMemo === null) {
+            return LeadModuleAccess::canViewSubsection($user, $module, $key);
+        }
+
+        return $this->permissionMemo['subs']["{$module}.{$key}"] ??= LeadModuleAccess::canViewSubsection($user, $module, $key);
+    }
 
     private function filled(mixed ...$values): bool
     {
@@ -142,6 +196,22 @@ class PendencyService
         }
 
         return false;
+    }
+
+    /**
+     * A tab's form pre-fills a few values from the lead (firm / applicant / borrower name). Until
+     * someone has saved that tab, those pre-filled values must not count as entered — every
+     * input subsection is pending. Generation checks (e.g. "CMA Workbook Generated") are kept.
+     */
+    private function untilSaved(?\Illuminate\Database\Eloquent\Model $saved, array $subsections): array
+    {
+        if ($saved?->saved_at) {
+            return $subsections;
+        }
+
+        return array_map(fn (array $sub) => str_ends_with($sub['key'], '_generated')
+            ? $sub
+            : array_merge($sub, ['status' => 'pending', 'note' => $sub['note'] ?? 'Tab not saved yet.']), $subsections);
     }
 
     private function sub(string $key, string $label, bool $complete, ?string $anchor = null, ?string $note = null): array
@@ -216,7 +286,7 @@ class PendencyService
 
     private function documents(Lead $lead): array
     {
-        $requiredTypes = DocumentType::where('status', 'active')->where('is_required', true)->ordered()->get();
+        $requiredTypes = $this->requiredDocumentTypes ??= DocumentType::where('status', 'active')->where('is_required', true)->ordered()->get();
         if ($requiredTypes->isEmpty()) {
             return $this->module('documents', 'Documents', 'documents-panel', [], false,
                 'No document type in the Document Master is currently marked required.');
@@ -252,7 +322,7 @@ class PendencyService
     {
         $d = OpinionReportData::for($lead);
 
-        return $this->module('opinion_report', 'Opinion Report', 'opinion-report-panel', [
+        return $this->module('opinion_report', 'Opinion Report', 'opinion-report-panel', $this->untilSaved($lead->opinionReport, [
             $this->sub('affidavit_personal_details', 'Affidavit / Personal Details',
                 $this->filled($d['deponent_name'], $d['relationship'], $d['father_name'], $d['date_of_birth'], $d['place_of_birth'], $d['occupation']), '#opinion-report-tab'),
             $this->sub('bank_borrower_details', 'Bank and Borrower Details', $this->filled($d['branch'], $d['borrower_name'], $d['assets_date']), '#opinion-report-tab'),
@@ -270,7 +340,7 @@ class PendencyService
             $this->sub('other_assets_liabilities', 'Other Assets and Liabilities', $this->filled($d['other_asset'], $d['other_liability']), '#opinion-report-tab'),
             $this->sub('declaration_family_members', 'Declaration and Family Members', collect($d['family_members'] ?? [])->isNotEmpty(), '#opinion-report-tab'),
             $this->sub('deponent_details', 'Deponent Details', $this->filled($d['deponent_date']), '#opinion-report-tab'),
-        ]);
+        ]));
     }
 
     // ---- G. CMA ------------------------------------------------------------
@@ -279,7 +349,7 @@ class PendencyService
     {
         $d = CmaProfileData::for($lead);
 
-        return $this->module('cma', 'CMA', 'cma-panel', [
+        return $this->module('cma', 'CMA', 'cma-panel', $this->untilSaved($lead->cmaProfile, [
             $this->sub('business_applicant_profile', 'Business / Applicant Profile',
                 $this->filled($d['firm_name'], $d['proprietor_name'], $d['pan'], $d['address']), '#cma-tab'),
             $this->sub('profile_infrastructure', 'Business Profile & Infrastructure',
@@ -291,7 +361,7 @@ class PendencyService
             // trading/pnl/bs/FA/DSCR/Ratio/repayment/all ratio sheets) with no per-lead input field
             // anywhere in CmaProfileData — there is nothing a lead could leave incomplete there, so
             // they are intentionally left out rather than represented as always-pending or faked.
-        ]);
+        ]));
     }
 
     // ---- H. DPR -------------------------------------------------------------
@@ -300,7 +370,7 @@ class PendencyService
     {
         $d = DprData::for($lead);
 
-        return $this->module('dpr', 'DPR', 'dpr-panel', [
+        return $this->module('dpr', 'DPR', 'dpr-panel', $this->untilSaved($lead->dprReport, [
             $this->sub('basic', 'Basic Information', $this->filled($d['firm_name'], $d['applicant_name'], $d['pan']), '#dpr-tab'),
             $this->sub('business', 'Business Profile', $this->filled($d['activity'], $d['business_profile'], $d['udyam']), '#dpr-tab'),
             $this->sub('loans', 'Current Loan Details', collect($d['current_loans'] ?? [])->isNotEmpty(), '#dpr-tab'),
@@ -312,7 +382,7 @@ class PendencyService
             $this->sub('financials', 'Financial Details in Brief', collect($d['financials'] ?? [])->flatten()->filter()->isNotEmpty(), '#dpr-tab'),
             $this->sub('dpr_generated', 'DPR Document Generated', $lead->hasGeneratedDpr(), '#dpr-tab',
                 'Uses Lead::hasGeneratedDpr() — the existing generation check.'),
-        ]);
+        ]));
     }
 
     // ---- I. Bank Details ----------------------------------------------------

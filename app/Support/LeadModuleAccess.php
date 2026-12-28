@@ -28,14 +28,14 @@ class LeadModuleAccess
     public const FIELD_MODULES = [
         'details_sheet' => [
             'date_of_birth', 'place_of_birth', 'occupation', 'gender', 'address', 'aadhar_card', 'pan_card',
-            'udyam_registration', 'fssai_license', 'education', 'mother_name', 'father_full_name', 'relationship',
+            'udyam_registration', 'fssai_license', 'gst_number', 'education', 'mother_name', 'father_full_name', 'relationship',
             'itr_id', 'itr_password', 'itr_audited', 'itr_ay_2026_27', 'itr_ay_2025_26', 'itr_ay_2024_25', 'itr_details',
         ],
         'bank_loan' => ['bank_loan_details'],
         'bank_details' => ['bank_details'],
         'business_details' => [
             'business_name', 'constitution_of_business', 'introduction', 'business_address', 'gst_applicable',
-            'gst_number', 'gst_id', 'gst_password', 'firm_name', 'business_activity', 'business_experience',
+            'gst_id', 'gst_password', 'firm_name', 'business_activity', 'business_experience',
             'no_of_manpower', 'business_location', 'area_of_premises', 'land_and_factory_building', 'connectivity',
         ],
         'loan_details' => [

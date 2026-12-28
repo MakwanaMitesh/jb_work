@@ -15,7 +15,7 @@
 </div>
 
 <div class="table-responsive rounded-3 border">
-    <table class="jb-table jb-table-compact bg-white">
+    <table class="jb-table jb-table-compact bg-white jb-perm-table">
         <thead>
             <tr>
                 <th>Module</th>

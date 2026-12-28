@@ -143,6 +143,39 @@ class PermissionSeeder extends Seeder
             'delete' => 'Delete document master',
             'activate' => 'Activate or deactivate document master',
         ],
+        // New Lead tabs — names only for now; their fields come later (see LeadTabs::PLACEHOLDERS).
+        'file_submit' => [
+            'view' => 'View File Submit tab',
+            'update' => 'Update File Submit tab',
+        ],
+        'bank_visit' => [
+            'view' => 'View Bank Visit tab',
+            'update' => 'Update Bank Visit tab',
+        ],
+        'visit_query' => [
+            'view' => 'View Visit Query tab',
+            'update' => 'Update Visit Query tab',
+        ],
+        'sanction' => [
+            'view' => 'View Sanction tab',
+            'update' => 'Update Sanction tab',
+        ],
+        'sanction_pdc' => [
+            'view' => 'View Sanction PDC sub-tab',
+            'update' => 'Update Sanction PDC sub-tab',
+        ],
+        'disbursement' => [
+            'view' => 'View Disbursement tab',
+            'update' => 'Update Disbursement tab',
+        ],
+        'post_inspection' => [
+            'view' => 'View Post Inspection tab',
+            'update' => 'Update Post Inspection tab',
+        ],
+        'subsidy_claim' => [
+            'view' => 'View Subsidy Claim tab',
+            'update' => 'Update Subsidy Claim tab',
+        ],
         'leads' => [
             'view' => 'View leads',
             'view_own' => 'View only own assigned leads',
@@ -155,6 +188,7 @@ class PermissionSeeder extends Seeder
         ],
         'rough_leads' => [
             'view' => 'View rough leads',
+            'view_all' => 'View all rough leads (not only own added)',
             'create' => 'Create rough leads',
             'edit' => 'Edit rough leads',
             'delete' => 'Delete rough leads',
@@ -178,6 +212,18 @@ class PermissionSeeder extends Seeder
             'create' => 'Create customer constitutions',
             'edit' => 'Edit customer constitutions',
             'delete' => 'Delete customer constitutions',
+        ],
+        'banks' => [
+            'view' => 'View banks',
+            'create' => 'Create banks',
+            'edit' => 'Edit banks and activate / deactivate them',
+            'delete' => 'Delete banks',
+        ],
+        'assessment_years' => [
+            'view' => 'View assessment years',
+            'create' => 'Create assessment years',
+            'edit' => 'Edit assessment years and activate / deactivate them',
+            'delete' => 'Delete assessment years',
         ],
         'loan_product_config' => [
             'view' => 'View loan product configurations',

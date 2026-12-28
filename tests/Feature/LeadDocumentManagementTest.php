@@ -167,9 +167,10 @@ class LeadDocumentManagementTest extends TestCase
         ]);
     }
 
-    public function test_required_document_validation(): void
+    public function test_required_documents_do_not_block_saving_the_lead(): void
     {
-        // Set PAN Card as required
+        // Required documents are enforced when the lead is transferred to the next role
+        // (see GstCertificateRuleTest), not on every save — the lead is filled in tab by tab.
         $panType = DocumentType::where('code', 'pan_card')->firstOrFail();
         $panType->update(['is_required' => true]);
 
@@ -180,7 +181,7 @@ class LeadDocumentManagementTest extends TestCase
         $response = $this->actingAs($this->admin)
             ->post(route('admin.leads.store'), $payload);
 
-        $response->assertSessionHasErrors('documents.pan_card');
+        $response->assertSessionDoesntHaveErrors('documents.pan_card');
     }
 
     public function test_invalid_file_type_validation(): void

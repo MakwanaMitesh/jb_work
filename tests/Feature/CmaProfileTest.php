@@ -64,7 +64,7 @@ class CmaProfileTest extends TestCase
     protected function tearDown(): void
     {
         foreach (Lead::withTrashed()->pluck('id') as $id) {
-            File::deleteDirectory(storage_path('app/public/cma/' . $id));
+            File::deleteDirectory(\Illuminate\Support\Facades\Storage::disk('public')->path('cma/' . $id));
         }
 
         parent::tearDown();
@@ -104,7 +104,7 @@ class CmaProfileTest extends TestCase
 
     private function generatedPath(?Lead $lead = null): string
     {
-        return storage_path('app/public/cma/' . ($lead ?? $this->lead)->id . '/CMA.xlsx');
+        return \Illuminate\Support\Facades\Storage::disk('public')->path('cma/' . ($lead ?? $this->lead)->id . '/CMA.xlsx');
     }
 
     /**
@@ -186,11 +186,11 @@ class CmaProfileTest extends TestCase
 
     // ---- the tab -------------------------------------------------------
 
-    public function test_cma_tab_comes_right_after_opinion_report(): void
+    public function test_cma_tab_comes_right_after_documents(): void
     {
         $html = $this->editPage()->assertOk()->getContent();
 
-        $order = array_map(fn ($id) => strpos($html, 'id="' . $id . '"'), ['documents-tab', 'stock-statement-tab', 'opinion-report-tab', 'cma-tab', 'bank-tab']);
+        $order = array_map(fn ($id) => strpos($html, 'id="' . $id . '"'), ['opinion-report-tab', 'stock-statement-tab', 'documents-tab', 'cma-tab', 'bank-tab']);
         $this->assertNotContains(false, $order);
         $sorted = $order;
         sort($sorted);

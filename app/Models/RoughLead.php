@@ -31,6 +31,7 @@ class RoughLead extends Model
         'description',
         'source',
         'assigned_employee_id',
+        'created_by',
         'status',
         'converted_lead_id',
         'converted_at',
@@ -48,6 +49,40 @@ class RoughLead extends Model
     public function assignedEmployee()
     {
         return $this->belongsTo(User::class, 'assigned_employee_id');
+    }
+
+    public function creator()
+    {
+        return $this->belongsTo(User::class, 'created_by')->withTrashed();
+    }
+
+    /**
+     * Admin, or anyone holding rough_leads.view_all, sees every rough lead.
+     * rough_leads.convert implies it too: converting is a supervisor job done
+     * on rough leads that other employees added.
+     */
+    public static function canViewAll(?User $user): bool
+    {
+        return $user !== null && (
+            $user->hasRole('Admin')
+            || $user->can('rough_leads.view_all')
+            || $user->can('rough_leads.convert')
+        );
+    }
+
+    /** Everyone else sees only the rough leads they added themselves. */
+    public function scopeVisibleTo(\Illuminate\Database\Eloquent\Builder $query, ?User $user): \Illuminate\Database\Eloquent\Builder
+    {
+        if (static::canViewAll($user)) {
+            return $query;
+        }
+
+        return $query->where('created_by', $user?->id ?? 0);
+    }
+
+    public function isVisibleTo(?User $user): bool
+    {
+        return static::canViewAll($user) || ($user !== null && $this->created_by === $user->id);
     }
 
     public function convertedLead()

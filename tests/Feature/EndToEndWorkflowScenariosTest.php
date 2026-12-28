@@ -49,6 +49,7 @@ class EndToEndWorkflowScenariosTest extends TestCase
     {
         parent::setUp();
 
+        \Illuminate\Support\Facades\Storage::fake('public');
         $this->seed([PermissionSeeder::class, RoleSeeder::class]);
 
         $this->admin = User::factory()->create(['status' => 'active', 'name' => 'Admin User']);
@@ -126,6 +127,13 @@ class EndToEndWorkflowScenariosTest extends TestCase
             'itr_details' => [
                 ['assessment_year' => '2024-25', 'itr_audited' => 'Yes'],
             ],
+            'bank_loan_details' => [
+                'applicant_coapplicant_guarantor_name' => $name,
+                'office_organization_address' => 'Ring Road, Surat',
+                'years_in_business' => '5 Years',
+                'branch_name' => 'Main Branch',
+                'file_no' => 'FILE-001',
+            ],
             'role_assignments' => $team ?? $this->team($this->mitesh, $this->harsh, $this->rahul),
         ];
     }
@@ -151,7 +159,16 @@ class EndToEndWorkflowScenariosTest extends TestCase
     {
         $this->actingAs($by)->post(route('admin.leads.store'), $payload)->assertSessionHasNoErrors();
 
-        return Lead::where('name', $payload['name'])->firstOrFail();
+        $lead = Lead::where('name', $payload['name'])->firstOrFail();
+
+        if (isset($payload['bank_loan_details'])) {
+            \Illuminate\Support\Facades\Storage::disk('public')->put(
+                'inspection_sheets/' . $lead->id . '/inspection_sheet_lead_' . $lead->id . '.pdf',
+                '%PDF-1.4 dummy'
+            );
+        }
+
+        return $lead;
     }
 
     private function submit(User $by, Lead $lead, array $extra = [])
@@ -192,7 +209,7 @@ class EndToEndWorkflowScenariosTest extends TestCase
         $this->actingAs($this->mitesh)->get(route('admin.leads.edit', $lead))->assertOk()
             ->assertSee('id="kyc-tab"', false)->assertSee('id="bank-loan-tab"', false)
             ->assertDontSee('id="business-tab"', false)->assertDontSee('id="cma-tab"', false)
-            ->assertSee('Submit &amp; Transfer to Next Role', false);
+            ->assertSee('Save &amp; Transfer to Next Role', false);
 
         // Bank Processing and Report Generation wait until the lead reaches them.
         $this->actingAs($this->harsh)->get(route('admin.leads.edit', $lead))->assertForbidden();
@@ -262,9 +279,9 @@ class EndToEndWorkflowScenariosTest extends TestCase
         $res3->assertSessionHasNoErrors();
         $this->assertDatabaseHas('leads', ['name' => 'Phone Pass 1']);
 
-        // 4. Clean 10 digits: 9825012345 -> must succeed
+        // 4. Clean 10 digits -> must succeed (a different number: +919825012345 is now taken by Pass 1)
         $res4 = $this->actingAs($this->mitesh)->post(route('admin.leads.store'), array_merge($this->detailPayload('Phone Pass 2'), [
-            'mobile_number' => '9825012345',
+            'mobile_number' => '9825012346',
         ]));
         $res4->assertSessionHasNoErrors();
         $this->assertDatabaseHas('leads', ['name' => 'Phone Pass 2']);
@@ -431,7 +448,7 @@ class EndToEndWorkflowScenariosTest extends TestCase
         $this->assertDeadlineNear($atReports->deadline, now()->addDays(5));
 
         // Last role: submitting completes the workflow.
-        $this->actingAs($this->rahul)->get(route('admin.leads.edit', $lead))->assertSee('Submit &amp; Complete', false);
+        $this->actingAs($this->rahul)->get(route('admin.leads.edit', $lead))->assertSee('Save &amp; Complete', false);
         $this->submit($this->rahul, $lead)->assertSessionHas('success');
         $done = $lead->fresh();
         $this->assertNotNull($done->workflow_completed_at);
@@ -471,16 +488,43 @@ class EndToEndWorkflowScenariosTest extends TestCase
     }
 
     // -------------------------------------------------------------------------
-    // SCENARIO 12: Next role has nobody assigned → submit waits for the Admin
+    // SCENARIO 12: Next role has nobody assigned → the least-busy employee of that role gets it
     // -------------------------------------------------------------------------
-    public function test_scenario_12_submit_waits_when_the_next_role_has_no_employee(): void
+    public function test_scenario_12_submit_auto_assigns_the_least_busy_employee_when_the_next_role_has_none(): void
     {
+        // Harsh already holds an open lead in Bank Processing; Kiran holds none.
+        $this->createLead($this->mitesh, $this->detailPayload('S12 Busy', '+919825120002', $this->team($this->mitesh, $this->harsh, $this->rahul)));
         $lead = $this->createLead($this->mitesh, $this->detailPayload('S12 No Bank', '+919825120001'));
         $lead->roleAssignments()->where('role_id', $this->bankProcessing->id)->delete();
 
-        $this->submit($this->mitesh, $lead)->assertSessionHas('error');
-        $this->assertStringContainsString('No employee is assigned for Bank Processing', session('error'));
-        $this->assertSame($this->detailEntry->id, $lead->fresh()->current_role_id);
+        $this->submit($this->mitesh, $lead)->assertSessionHas('success');
+
+        $fresh = $lead->fresh();
+        $this->assertSame($this->bankProcessing->id, $fresh->current_role_id);
+        $this->assertSame($this->kiran->id, $fresh->roleAssignments()->where('role_id', $this->bankProcessing->id)->value('user_id'));
+        $this->assertDatabaseHas('lead_transfers', [
+            'lead_id' => $lead->id, 'action' => 'assigned', 'to_user_id' => $this->kiran->id,
+        ]);
+        $this->assertDatabaseHas('lead_transfers', [
+            'lead_id' => $lead->id, 'action' => 'transferred', 'to_user_id' => $this->kiran->id,
+        ]);
+    }
+
+    public function test_scenario_12b_inactive_assignee_is_replaced_and_empty_role_still_blocks(): void
+    {
+        $lead = $this->createLead($this->mitesh, $this->detailPayload('S12b Lead', '+919825120003'));
+
+        // Harsh (assigned) leaves and Kiran is the only Bank Processing user left → Kiran takes it.
+        $this->harsh->update(['status' => 'inactive']);
+        $this->submit($this->mitesh, $lead)->assertSessionHas('success');
+        $this->assertSame($this->kiran->id, $lead->fresh()->roleAssignments()->where('role_id', $this->bankProcessing->id)->value('user_id'));
+
+        // Nobody active in Bank Processing at all → the submit waits, the lead stays where it is.
+        $other = $this->createLead($this->mitesh, $this->detailPayload('S12b Empty', '+919825120004', $this->team($this->mitesh, $this->kiran, $this->rahul)));
+        $this->kiran->update(['status' => 'inactive']);
+        $this->submit($this->mitesh, $other)->assertSessionHas('error');
+        $this->assertStringContainsString('Bank Processing has no active employee', session('error'));
+        $this->assertSame($this->detailEntry->id, $other->fresh()->current_role_id);
     }
 
     // -------------------------------------------------------------------------

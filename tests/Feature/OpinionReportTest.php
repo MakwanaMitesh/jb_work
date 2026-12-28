@@ -66,7 +66,7 @@ class OpinionReportTest extends TestCase
     protected function tearDown(): void
     {
         foreach (Lead::withTrashed()->pluck('id') as $id) {
-            File::deleteDirectory(storage_path('app/public/or/' . $id));
+            File::deleteDirectory(\Illuminate\Support\Facades\Storage::disk('public')->path('or/' . $id));
         }
 
         parent::tearDown();
@@ -106,7 +106,7 @@ class OpinionReportTest extends TestCase
 
     private function generatedPath(?Lead $lead = null): string
     {
-        return storage_path('app/public/or/' . ($lead ?? $this->lead)->id . '/OR.docx');
+        return \Illuminate\Support\Facades\Storage::disk('public')->path('or/' . ($lead ?? $this->lead)->id . '/OR.docx');
     }
 
     private function documentXml(string $docxPath): string
@@ -220,11 +220,11 @@ class OpinionReportTest extends TestCase
 
     // ---- the tab -------------------------------------------------------
 
-    public function test_opinion_report_tab_comes_right_after_stock_statement(): void
+    public function test_opinion_report_tab_comes_right_after_application_form(): void
     {
         $html = $this->editPage()->assertOk()->getContent();
 
-        $order = array_map(fn ($id) => strpos($html, 'id="' . $id . '"'), ['documents-tab', 'stock-statement-tab', 'opinion-report-tab', 'bank-tab']);
+        $order = array_map(fn ($id) => strpos($html, 'id="' . $id . '"'), ['application-form-tab', 'opinion-report-tab', 'stock-statement-tab', 'documents-tab', 'bank-tab']);
         $this->assertNotContains(false, $order);
         $sorted = $order;
         sort($sorted);

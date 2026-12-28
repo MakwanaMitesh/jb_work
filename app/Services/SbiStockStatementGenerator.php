@@ -84,7 +84,7 @@ class SbiStockStatementGenerator
 
         $relativeDir = 'sbi-stock-statement/' . $lead->id;
         $relativePath = $relativeDir . '/SBI_Stock_Statement.xlsx';
-        $destPath = storage_path('app/public/' . $relativePath);
+        $destPath = \Illuminate\Support\Facades\Storage::disk('public')->path($relativePath);
 
         if (! is_dir(dirname($destPath))) {
             mkdir(dirname($destPath), 0755, true);
@@ -150,7 +150,7 @@ class SbiStockStatementGenerator
         return [
             'SUVARN SALES AGENCY' => (string) $data['company_name'],
             '31/07/2026' => $date->format('d/m/Y'),
-            '9,75,000' => (string) $data['cc_limit'],
+            '9,75,000' => \App\Support\LeadFieldRules::indianAmount($data['cc_limit']), // 500000 → 5,00,000
             'city name' => (string) $data['place'],
             '11/11/1111' => $date->format('d/m/Y'),
         ];

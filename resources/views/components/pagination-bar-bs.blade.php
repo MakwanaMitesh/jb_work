@@ -25,7 +25,7 @@
                 <span class="jb-muted fw-medium text-nowrap">Per page</span>
                 <select name="per_page" class="form-select form-select-sm fw-semibold" style="width:auto" onchange="this.form.submit()">
                     @foreach ([10, 25, 50, 100] as $size)
-                        <option value="{{ $size }}" @selected((int) request('per_page', 10) === $size)>{{ $size }}</option>
+                        <option value="{{ $size }}" @selected($paginator->perPage() === $size)>{{ $size }}</option>
                     @endforeach
                 </select>
             </form>

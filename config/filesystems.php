@@ -38,10 +38,14 @@ return [
             'report' => false,
         ],
 
+        // Kept under the name "public" (every upload/generator uses it), but its files live in
+        // storage/app/protected — outside storage/app/public, which some servers (e.g. Valet) expose
+        // at /storage even without the link — and are served only by StoredFileController.
         'public' => [
             'driver' => 'local',
-            'root' => storage_path('app/public'),
-            'url' => rtrim(env('APP_URL', 'http://localhost'), '/').'/storage',
+            'root' => storage_path('app/protected'),
+            // Not web-accessible: files are served only by StoredFileController (login + access check).
+            'url' => rtrim(env('APP_URL', 'http://localhost'), '/').'/admin/files',
             'visibility' => 'public',
             'throw' => false,
             'report' => false,
@@ -73,8 +77,8 @@ return [
     |
     */
 
-    'links' => [
-        public_path('storage') => storage_path('app/public'),
-    ],
+    // No public/storage link: customer KYC, ITRs and reports must never be served without a login
+    // check. Files are served by App\Http\Controllers\Admin\StoredFileController instead.
+    'links' => [],
 
 ];

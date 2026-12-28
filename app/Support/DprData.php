@@ -19,12 +19,12 @@ class DprData
     public const MAX_COLLATERAL = 10;
 
     /**
-     * The DPR's photo sections reuse the Lead Documents upload system: these are
-     * the document-type codes whose files the generator places in the report.
+     * The DPR's photos reuse the Lead Documents upload system: the files of the "DPR" document
+     * type (code machinery_photos) are placed in the report. There is a single DPR photo type —
+     * the former "DPR - Final Product Photos" type was merged into it.
      */
     public const PHOTO_DOCUMENTS = [
-        'machinery' => ['code' => 'machinery_photos', 'label' => 'Photos of New Machinery'],
-        'final_product' => ['code' => 'final_product_photos', 'label' => 'Photos of Final Products'],
+        'machinery' => ['code' => 'machinery_photos', 'label' => 'DPR'],
     ];
 
     /**
@@ -182,7 +182,7 @@ class DprData
             $submitted = $data[$field] ?? null;
             $same = is_array($derived)
                 ? json_encode($submitted ?: []) === json_encode($derived)
-                : (string) $submitted === (string) $derived;
+                : \App\Support\LeadFieldRules::sameValue($submitted, $derived);
             if (! $same) {
                 $overrides[] = $field;
             }

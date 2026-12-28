@@ -22,6 +22,7 @@ class UpdateRoleRequest extends FormRequest
             'description' => ['nullable', 'string', 'max:255'],
             'sla_days' => ['nullable', 'integer', 'min:1'],
             'lead_step' => ['nullable', 'integer', 'min:1', 'max:99'],
+            'allow_send_back' => ['nullable', 'boolean'],
             'lead_tabs' => ['nullable', 'array'],
             'lead_tabs.*' => ['string', \Illuminate\Validation\Rule::in(\App\Support\LeadTabs::keys())],
             'permissions' => ['nullable', 'array'],

@@ -22,6 +22,12 @@
             {!! $navIcon('<path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V21h14V9.5" />') !!}
             <span>Dashboard</span>
         </a>
+
+        <a href="{{ route('admin.chat.index') }}" class="jb-nav-link {{ request()->routeIs('admin.chat.*') ? 'active' : '' }}">
+            {!! $navIcon('<path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-3.8-.8L3 21l1.9-5.2A8.4 8.4 0 0 1 12 3a8.5 8.5 0 0 1 9 8.5Z" />') !!}
+            <span>Chat</span>
+            <span class="jb-chat-count jb-hidden" data-chat-badge></span>
+        </a>
     </div>
 
     <div class="d-flex flex-column gap-1 mb-4">
@@ -47,6 +53,17 @@
                 <span>Leads</span>
             </a>
         @endcan
+
+        @php $queryNav = app(\App\Services\LeadQueryService::class)->navInfo(auth()->user()); @endphp
+        @if ($queryNav['show'])
+            <a href="{{ route('admin.queries.index') }}" class="jb-nav-link {{ request()->routeIs('admin.queries.*') ? 'active' : '' }}">
+                {!! $navIcon('<circle cx="12" cy="12" r="9" /><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3" /><path d="M12 17h.01" />') !!}
+                <span>Query</span>
+                @if ($queryNav['count'] > 0)
+                    <span class="jb-chat-count" title="Unresolved queries">{{ $queryNav['count'] }}</span>
+                @endif
+            </a>
+        @endif
 
         @can('pendency.view')
             <a href="{{ route('admin.pendency.index') }}" class="jb-nav-link {{ request()->routeIs('admin.pendency.*') ? 'active' : '' }}">
@@ -94,15 +111,19 @@
             </a>
         @endcan
 
-        <a href="{{ route('admin.assessment-years.index') }}" class="jb-nav-link {{ request()->routeIs('admin.assessment-years.*') ? 'active' : '' }}">
-            {!! $navIcon('<path d="M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" />') !!}
-            <span>Assessment Years</span>
-        </a>
+        @can('assessment_years.view')
+            <a href="{{ route('admin.assessment-years.index') }}" class="jb-nav-link {{ request()->routeIs('admin.assessment-years.*') ? 'active' : '' }}">
+                {!! $navIcon('<path d="M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" />') !!}
+                <span>Assessment Years</span>
+            </a>
+        @endcan
 
-        <a href="{{ route('admin.banks.index') }}" class="jb-nav-link {{ request()->routeIs('admin.banks.*') ? 'active' : '' }}">
-            {!! $navIcon('<path d="M3 21h18M3 10h18M5 6l7-3 7 3M4 10v11M8 10v11M12 10v11M16 10v11M20 10v11" />') !!}
-            <span>Banks</span>
-        </a>
+        @can('banks.view')
+            <a href="{{ route('admin.banks.index') }}" class="jb-nav-link {{ request()->routeIs('admin.banks.*') ? 'active' : '' }}">
+                {!! $navIcon('<path d="M3 21h18M3 10h18M5 6l7-3 7 3M4 10v11M8 10v11M12 10v11M16 10v11M20 10v11" />') !!}
+                <span>Banks</span>
+            </a>
+        @endcan
 
         @can('document_types.view')
             <a href="{{ route('admin.document-types.index') }}" class="jb-nav-link {{ request()->routeIs('admin.document-types.*') ? 'active' : '' }}">

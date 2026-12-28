@@ -57,6 +57,9 @@
                         <th>Mobile Number</th>
                         <th>City</th>
                         <th>Assigned Employee</th>
+                        @if ($canViewAll)
+                            <th>Added By</th>
+                        @endif
                         <th>Status</th>
                         <th>Created Date</th>
                         <th class="text-end">Actions</th>
@@ -69,6 +72,9 @@
                             <td>{{ $roughLead->mobile_number }}</td>
                             <td>{{ $roughLead->city?->name ?? '—' }}</td>
                             <td>{{ $roughLead->assignedEmployee?->name ?? '—' }}</td>
+                            @if ($canViewAll)
+                                <td>{{ $roughLead->creator?->name ?? '—' }}</td>
+                            @endif
                             <td>
                                 @can('rough_leads.change_status')
                                     @if (! $roughLead->isConverted())
@@ -155,7 +161,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="7" class="text-center py-5" style="color:var(--slate-400)">No rough leads found.</td>
+                            <td colspan="{{ $canViewAll ? 8 : 7 }}" class="text-center py-5" style="color:var(--slate-400)">No rough leads found.</td>
                         </tr>
                     @endforelse
                 </tbody>

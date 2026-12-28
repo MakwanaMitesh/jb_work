@@ -16,8 +16,8 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css">
 
     <!-- Design tokens & theme -->
-    <link rel="stylesheet" href="{{ asset('css/jb-tokens.css') }}">
-    <link rel="stylesheet" href="{{ asset('css/bootstrap-theme.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/jb-tokens.css') }}?v={{ @filemtime(public_path('css/jb-tokens.css')) }}">
+    <link rel="stylesheet" href="{{ asset('css/bootstrap-theme.css') }}?v={{ @filemtime(public_path('css/bootstrap-theme.css')) }}">
 
     @vite(['resources/js/app.js'])
 
@@ -668,7 +668,7 @@
         <div class="hero-mesh-blob-1"></div>
         <div class="hero-mesh-blob-2"></div>
         <div class="container position-relative">
-            <div class="row align-items-center g-5">
+            <div class="row align-items-center g-4 g-lg-5">
                 <div class="col-lg-7 text-center text-lg-start">
                     <div class="hero-badge-pill mb-4">
                         <svg width="18" height="18" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/></svg>
@@ -787,7 +787,7 @@
     <!-- 4. ABOUT SECTION -->
     <section id="about" class="py-5 my-4" style="background-color: #ffffff;">
         <div class="container py-4">
-            <div class="row align-items-center g-5">
+            <div class="row align-items-center g-4 g-lg-5">
                 <div class="col-lg-6 reveal-on-scroll">
                     <span class="section-tag">About Our Advisory</span>
                     <h2 class="section-title mb-3">Your Strategic Partner in Financial Engineering &amp; Credit Solutions</h2>

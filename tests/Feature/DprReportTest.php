@@ -83,7 +83,7 @@ class DprReportTest extends TestCase
     protected function tearDown(): void
     {
         foreach (Lead::withTrashed()->pluck('id') as $id) {
-            File::deleteDirectory(storage_path('app/public/dpr/' . $id));
+            File::deleteDirectory(\Illuminate\Support\Facades\Storage::disk('public')->path('dpr/' . $id));
         }
 
         parent::tearDown();
@@ -123,7 +123,7 @@ class DprReportTest extends TestCase
 
     private function generatedPath(?Lead $lead = null): string
     {
-        return storage_path('app/public/dpr/' . ($lead ?? $this->lead)->id . '/DPR.docx');
+        return \Illuminate\Support\Facades\Storage::disk('public')->path('dpr/' . ($lead ?? $this->lead)->id . '/DPR.docx');
     }
 
     private function documentXml(string $docxPath): string
@@ -220,11 +220,11 @@ class DprReportTest extends TestCase
 
     // ---- the tab -------------------------------------------------------
 
-    public function test_dpr_tab_comes_right_after_cma(): void
+    public function test_dpr_tab_comes_right_after_cma_with_its_sub_tabs(): void
     {
         $html = $this->editPage()->assertOk()->getContent();
 
-        $order = array_map(fn ($id) => strpos($html, 'id="' . $id . '"'), ['documents-tab', 'stock-statement-tab', 'opinion-report-tab', 'cma-tab', 'dpr-tab', 'bank-tab']);
+        $order = array_map(fn ($id) => strpos($html, 'id="' . $id . '"'), ['opinion-report-tab', 'stock-statement-tab', 'documents-tab', 'cma-tab', 'dpr-group-tab', 'dpr-tab', 'bank-tab', 'business-tab', 'loan-tab']);
         $this->assertNotContains(false, $order);
         $sorted = $order;
         sort($sorted);
@@ -803,12 +803,12 @@ class DprReportTest extends TestCase
 
         $create = $this->actingAs($this->admin)->get(route('admin.leads.create'))->assertOk()->getContent();
         $this->assertSame(1, substr_count($create, 'name="documents[machinery_photos][files][]"'));
-        $this->assertSame(1, substr_count($create, 'name="documents[final_product_photos][files][]"'));
+        $this->assertSame(0, substr_count($create, 'name="documents[final_product_photos][files][]"'), 'merged into the single "DPR" type');
         $this->assertStringNotContainsString('dpr-s-machinery_photos', $create);
 
         $this->actingAs($this->admin)->put(route('admin.leads.update', $this->lead), [
             'name' => $this->lead->name, 'mobile_number' => $this->lead->mobile_number, 'loan_product_id' => $this->product->id, 'status' => 'new',
-            'documents' => ['machinery_photos' => ['files' => [$this->photo('a.png'), $this->photo('b.png')]], 'final_product_photos' => ['files' => [$this->photo('p.png')]]],
+            'documents' => ['machinery_photos' => ['files' => [$this->photo('a.png'), $this->photo('b.png'), $this->photo('p.png')]]],
         ])->assertRedirect();
 
         $this->assertSame(3, $this->lead->leadDocuments()->count());
@@ -825,7 +825,7 @@ class DprReportTest extends TestCase
         Storage::fake('public');
         $this->actingAs($this->admin)->put(route('admin.leads.update', $this->lead), [
             'name' => $this->lead->name, 'mobile_number' => $this->lead->mobile_number, 'loan_product_id' => $this->product->id, 'status' => 'new',
-            'documents' => ['machinery_photos' => ['files' => [$this->photo('a.png'), $this->photo('b.png'), $this->photo('c.png')]], 'final_product_photos' => ['files' => [$this->photo('p.png')]]],
+            'documents' => ['machinery_photos' => ['files' => [$this->photo('a.png'), $this->photo('b.png'), $this->photo('c.png'), $this->photo('p.png')]]],
         ])->assertRedirect();
 
         $this->generate()->assertRedirect();
@@ -857,8 +857,9 @@ class DprReportTest extends TestCase
         foreach ($x->query('//w:body/w:p') as $i => $p) {
             if ($x->query('.//w:drawing[.//*[local-name()="blip"]]', $p)->length) { $withImages[] = $i; }
         }
+        // All four "DPR" photos go under the one photo heading, two to a row; nothing under Final Products.
         $this->assertCount(2, array_filter($withImages, fn ($i) => $i > $positions['m'] && $i < $positions['proc']));
-        $this->assertCount(1, array_filter($withImages, fn ($i) => $i > $positions['f'] && $i < $positions['col']));
+        $this->assertCount(0, array_filter($withImages, fn ($i) => $i > $positions['f'] && $i < $positions['col']));
     }
 
     public function test_a_report_without_photos_adds_no_media(): void

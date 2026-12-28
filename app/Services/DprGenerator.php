@@ -54,7 +54,7 @@ class DprGenerator
 
         $relativeDir = 'dpr/' . $lead->id;
         $relativePath = $relativeDir . '/DPR.docx';
-        $destPath = storage_path('app/public/' . $relativePath);
+        $destPath = \Illuminate\Support\Facades\Storage::disk('public')->path($relativePath);
 
         if (! is_dir(dirname($destPath))) {
             mkdir(dirname($destPath), 0755, true);
@@ -684,7 +684,7 @@ class DprGenerator
      */
     private function embedPhotos(DOMDocument $dom, DOMXPath $xpath, ZipArchive $zip, Lead $lead): void
     {
-        $headings = ['machinery' => 'PHOTOS OF NEW MACHINARY', 'final_product' => 'PHOTOS OF FINAL PRODUCTS'];
+        $headings = ['machinery' => 'PHOTOS OF NEW MACHINARY'];
         $disk = \Illuminate\Support\Facades\Storage::disk('public');
 
         $rels = $zip->getFromName('word/_rels/document.xml.rels');

@@ -84,7 +84,7 @@ class CmaGenerator
 
         $relativeDir = 'cma/' . $lead->id;
         $relativePath = $relativeDir . '/CMA.xlsx';
-        $destPath = storage_path('app/public/' . $relativePath);
+        $destPath = \Illuminate\Support\Facades\Storage::disk('public')->path($relativePath);
 
         if (! is_dir(dirname($destPath))) {
             mkdir(dirname($destPath), 0755, true);
@@ -190,14 +190,14 @@ class CmaGenerator
         $parts = [];
 
         if ($termLoan = trim((string) $lead->term_loan_amount)) {
-            $parts[] = 'Term Loan: Rs.' . $termLoan;
+            $parts[] = 'Term Loan: Rs.' . \App\Support\LeadFieldRules::indianAmount($termLoan);
         }
         if ($cc = trim((string) $lead->cc_amount)) {
-            $parts[] = 'CC: Rs.' . $cc;
+            $parts[] = 'CC: Rs.' . \App\Support\LeadFieldRules::indianAmount($cc);
         }
 
         if (empty($parts) && ($required = trim((string) $lead->required_loan_amount))) {
-            $parts[] = 'Rs.' . $required;
+            $parts[] = 'Rs.' . \App\Support\LeadFieldRules::indianAmount($required);
         }
 
         return empty($parts) ? '' : ': ' . implode(', ', $parts);

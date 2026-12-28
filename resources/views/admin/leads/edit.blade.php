@@ -20,13 +20,25 @@
 
         @include('admin.leads._form', ['lead' => $lead])
 
+        @php
+            $steps = $canWorkOnLead ? app(\App\Services\LeadWorkflow::class)->stepTabs(auth()->user(), $lead) : null;
+            // The employee's step bar carries Submit; an admin keeps Save changes and the section's Submit.
+            $employeeSteps = $steps && ! $steps['admin'];
+        @endphp
+
         <div class="mt-4">
-            @include('admin.leads.partials.role-assignments', ['inForm' => true])
+            @include('admin.leads.partials.role-assignments', ['inForm' => true, 'hideSubmit' => $employeeSteps])
         </div>
 
+        @if ($steps)
+            @include('admin.leads.partials.step-actions', ['steps' => $steps, 'lead' => $lead, 'assignmentPanel' => $assignmentPanel])
+        @endif
+
         <div class="d-flex flex-wrap align-items-center gap-3">
-            @if ($canWorkOnLead)
+            @if ($canWorkOnLead && ! $employeeSteps)
                 <x-primary-button-bs>Save changes</x-primary-button-bs>
+            @endif
+            @if ($canWorkOnLead)
                 <button type="submit" name="workflow_action" value="draft" class="btn btn-outline-primary jb-btn-tall" formnovalidate>
                     Save as Draft
                 </button>
@@ -36,6 +48,15 @@
             </a>
         </div>
     </form>
+
+    {{-- Visit Query's / File Submit's "Create Query": own forms (forms can't nest); each tab's fields point at its form. --}}
+    @foreach (app(\App\Services\LeadQueryService::class)->raisableSources(auth()->user(), $lead) as $querySource => $querySourceLabel)
+        <form method="POST" action="{{ route('admin.queries.store', $lead) }}" id="{{ \App\Support\LeadTabs::dom($querySource) }}-form" class="d-none">
+            @csrf
+            <input type="hidden" name="return_to" value="lead">
+            <input type="hidden" name="source" value="{{ $querySource }}">
+        </form>
+    @endforeach
 
     @include('admin.leads.partials.application-form-forms', ['lead' => $lead])
 </x-admin-bootstrap-layout>

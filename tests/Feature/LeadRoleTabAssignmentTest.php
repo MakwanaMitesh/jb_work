@@ -55,7 +55,8 @@ class LeadRoleTabAssignmentTest extends TestCase
     private function leadPayload(array $extra = []): array
     {
         return array_merge([
-            'name' => 'Tab Lead', 'mobile_number' => '9800000000', 'loan_product_id' => $this->product->id, 'status' => 'new',
+            // A different number per lead: one lead in progress per mobile number.
+            'name' => 'Tab Lead', 'mobile_number' => '98' . str_pad((string) random_int(0, 99999999), 8, '0', STR_PAD_LEFT), 'loan_product_id' => $this->product->id, 'status' => 'new',
         ], $extra);
     }
 
@@ -175,7 +176,7 @@ class LeadRoleTabAssignmentTest extends TestCase
         $lead = Lead::firstOrFail();
 
         $workflow = app(LeadWorkflow::class);
-        $this->assertSame(11, count(array_filter($workflow->tabAccess($this->admin, $lead))));
+        $this->assertSame(count(\App\Support\LeadTabs::keys()), count(array_filter($workflow->tabAccess($this->admin, $lead))));
         $this->assertSame(['details_sheet', 'bank_loan'], array_keys(array_filter($workflow->tabAccess($user, $lead))));
     }
 

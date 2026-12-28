@@ -63,6 +63,12 @@ class LeadController extends Controller
                 : $query->where('assigned_employee_id', $employeeId);
         }
 
+        foreach (['agent_id', 'loan_product_id', 'constitution_id'] as $filter) {
+            if ($value = (int) request($filter)) {
+                $query->where($filter, $value);
+            }
+        }
+
         // Role-assignment filters: leads where a given employee / role has been assigned.
         $workflow = app(LeadWorkflow::class);
         if ($roleId = (int) request('role_id')) {
@@ -72,20 +78,11 @@ class LeadController extends Controller
             $query->whereHas('roleAssignments', fn ($q) => $q->where('user_id', $teamUserId));
         }
 
-        $sort = in_array(request('sort'), ['name', 'email', 'mobile_number', 'source', 'status', 'created_at']) ? request('sort') : 'created_at';
+        $sort = in_array(request('sort'), ['name', 'email', 'mobile_number', 'source', 'status', 'created_at', 'deadline']) ? request('sort') : 'created_at';
         $direction = request('direction') === 'asc' ? 'asc' : 'desc';
 
-        if (app()->environment('testing')) {
-            $leads = $query->orderBy($sort, $direction)->orderBy('id', 'desc')->paginate($this->perPage(10));
-        } else {
-            $allLeads = $query->orderBy($sort, $direction)->orderBy('id', 'desc')->get();
-            $leads = new \Illuminate\Pagination\LengthAwarePaginator(
-                $allLeads,
-                $allLeads->count(),
-                max(1, $allLeads->count()),
-                1
-            );
-        }
+        // Paged by the server in every environment (it used to load every lead at once outside tests).
+        $leads = $query->orderBy($sort, $direction)->orderBy('id', 'desc')->paginate($this->perPage(25))->withQueryString();
 
         $cities = City::orderBy('name')->get();
         $agents = Agent::orderBy('first_name')->get();
@@ -130,7 +127,8 @@ class LeadController extends Controller
         $opinionReport = $validated['opr'] ?? null;
         $cmaProfile = $validated['cma'] ?? null;
         $dprReport = $validated['dpr'] ?? null;
-        unset($validated['af'], $validated['ss'], $validated['opr'], $validated['cma'], $validated['dpr']);
+        $leadQueries = \App\Services\LeadQueryService::pullLeadFormRows($validated); // Admin's Visit Query / File Submit cards on Create
+        unset($validated['af'], $validated['ss'], $validated['opr'], $validated['cma'], $validated['dpr'], $validated[\App\Services\LeadQueryService::LEAD_FORM_FIELD], $validated[\App\Services\LeadQueryService::LEAD_FORM_FIELDS[\App\Models\LeadQuery::SOURCE_FILE_SUBMIT]], $validated[\App\Services\BankVisitFileService::FIELD], $validated[\App\Services\LeadDisbursementService::FIELD], $validated[\App\Services\LeadDisbursementService::PRESENT_FIELD], $validated[\App\Services\LeadTabFileService::FIELD]);
         $validated['itr_details'] = $this->processItrDetailsFiles($request);
         $validated = \App\Support\LeadModuleAccess::filterFieldsForUser($request->user(), $validated);
 
@@ -142,7 +140,7 @@ class LeadController extends Controller
         }
 
         // Lead, its tabs and its role assignments are one submission: all save or none.
-        $lead = \Illuminate\Support\Facades\DB::transaction(function () use ($validated, $applicationForm, $stockStatement, $opinionReport, $cmaProfile, $dprReport, $request, $workflow, $selection) {
+        $lead = \Illuminate\Support\Facades\DB::transaction(function () use ($validated, $applicationForm, $stockStatement, $opinionReport, $cmaProfile, $dprReport, $request, $workflow, $selection, $leadQueries) {
             $lead = Lead::create($validated);
             $workflow->assignNewLead($lead, $selection, $request->user());
             $this->processLeadDocumentUploads($request, $lead);
@@ -151,13 +149,28 @@ class LeadController extends Controller
             $this->saveOpinionReport($request, $lead, $opinionReport);
             $this->saveCmaProfile($request, $lead, $cmaProfile);
             $this->saveDprReport($request, $lead, $dprReport);
+            // Admin's Visit Query cards on Create: created together with the lead (canRaise() decides).
+            app(\App\Services\LeadQueryService::class)->raiseFromLeadForm($lead, $request->user(), $leadQueries);
+            app(\App\Services\BankVisitFileService::class)->saveFromRequest($request, $lead, $request->user());
+            app(\App\Services\LeadDisbursementService::class)->saveFromRequest($request, $lead, $request->user());
+            app(\App\Services\LeadTabFileService::class)->saveFromRequest($request, $lead, $request->user());
 
             return $lead;
         });
 
-        if ($request->input('workflow_action') === 'draft' && LeadModuleAccess::canAccessLead($request->user(), $lead)) {
-            return redirect()->route('admin.leads.edit', $lead)
-                ->with('success', "Lead \"{$lead->name}\" saved as draft.");
+        // "Create & Transfer to Next Role" on the first role's last tab: the lead is created, then
+        // submitted straight away (a refused submit leaves it created, with the reason shown).
+        if ($request->input('workflow_action') === 'submit' && LeadModuleAccess::canAccessLead($request->user(), $lead)) {
+            return $this->performSubmit($request, $lead->fresh(), route('admin.leads.edit', $lead));
+        }
+
+        if ($this->isStaySave($request) && LeadModuleAccess::canAccessLead($request->user(), $lead)) {
+            return redirect()->to(route('admin.leads.edit', $lead) . $this->nextTabFragment($request))
+                ->with('success', match (true) {
+                    $request->filled('stay_on_tab') => "Lead \"{$lead->name}\" created and saved.",
+                    $this->nextTabFragment($request) !== '' => "Lead \"{$lead->name}\" saved. Continue with the next tab.",
+                    default => "Lead \"{$lead->name}\" saved as draft.",
+                });
         }
 
         return redirect()->route('admin.leads.index')
@@ -231,7 +244,7 @@ class LeadController extends Controller
         $masterBanks = \App\Models\Bank::where('status', 'active')->orderBy('sort_order')->orderBy('name')->get();
         $documentTypes = \App\Models\DocumentType::where('status', 'active')->ordered()->get();
 
-        $lead->load('leadDocuments.documentType');
+        $lead->load('leadDocuments.documentType', 'bankVisitFiles', 'disbursements', 'tabFiles');
 
         return view('admin.leads.edit', compact('lead', 'cities', 'agents', 'loanProducts', 'constitutions', 'assessmentYears', 'masterBanks', 'documentTypes', 'assignmentPanel', 'canWorkOnLead'));
     }
@@ -315,7 +328,7 @@ class LeadController extends Controller
         $opinionReport = $validated['opr'] ?? null;
         $cmaProfile = $validated['cma'] ?? null;
         $dprReport = $validated['dpr'] ?? null;
-        unset($validated['af'], $validated['ss'], $validated['opr'], $validated['cma'], $validated['dpr']);
+        unset($validated['af'], $validated['ss'], $validated['opr'], $validated['cma'], $validated['dpr'], $validated[\App\Services\LeadQueryService::LEAD_FORM_FIELD], $validated[\App\Services\LeadQueryService::LEAD_FORM_FIELDS[\App\Models\LeadQuery::SOURCE_FILE_SUBMIT]], $validated[\App\Services\BankVisitFileService::FIELD], $validated[\App\Services\LeadDisbursementService::FIELD], $validated[\App\Services\LeadDisbursementService::PRESENT_FIELD], $validated[\App\Services\LeadTabFileService::FIELD]);
         $validated['itr_details'] = $this->processItrDetailsFiles($request, $lead->itr_details);
         $validated = \App\Support\LeadModuleAccess::filterFieldsForUser($request->user(), $validated, $lead);
 
@@ -327,6 +340,9 @@ class LeadController extends Controller
             $this->saveOpinionReport($request, $lead, $opinionReport);
             $this->saveCmaProfile($request, $lead, $cmaProfile);
             $this->saveDprReport($request, $lead, $dprReport);
+            app(\App\Services\BankVisitFileService::class)->saveFromRequest($request, $lead, $request->user());
+            app(\App\Services\LeadDisbursementService::class)->saveFromRequest($request, $lead, $request->user());
+            app(\App\Services\LeadTabFileService::class)->saveFromRequest($request, $lead, $request->user());
         });
 
         // "Submit & Transfer to Next Role" submits the whole form, so everything typed is saved
@@ -335,13 +351,41 @@ class LeadController extends Controller
             return $this->performSubmit($request, $lead->fresh(), route('admin.leads.edit', $lead));
         }
 
-        if ($request->input('workflow_action') === 'draft') {
-            return redirect()->route('admin.leads.edit', $lead)
-                ->with('success', 'Draft saved. You can continue later — the lead stays with you.');
+        if ($this->isStaySave($request)) {
+            return redirect()->to(route('admin.leads.edit', $lead) . $this->nextTabFragment($request))
+                ->with('success', match (true) {
+                    $request->filled('stay_on_tab') => 'Saved.',
+                    $this->nextTabFragment($request) !== '' => 'Saved. Continue with the next tab.',
+                    default => 'Draft saved. You can continue later — the lead stays with you.',
+                });
         }
 
         return redirect()->route('admin.leads.index')
             ->with('success', "Lead \"{$lead->name}\" updated successfully.");
+    }
+
+    /**
+     * "#<tab>-tab" for "Save & Next" (the step bar's next_tab), so the edit page reopens on it.
+     */
+    private function nextTabFragment(\Illuminate\Http\Request $request): string
+    {
+        foreach (['stay_on_tab', 'next_tab'] as $field) {
+            $tab = (string) $request->input($field, '');
+            if (preg_match('/^[a-z][a-z-]*-tab$/', $tab)) {
+                return '#' . $tab;
+            }
+        }
+
+        return '';
+    }
+
+    /**
+     * "Save as Draft", "Save & Next", or a tab's own save button (e.g. Visit Query's "Save queries",
+     * which posts stay_on_tab): save and come back to the edit page instead of the list.
+     */
+    private function isStaySave(\Illuminate\Http\Request $request): bool
+    {
+        return $request->input('workflow_action') === 'draft' || $request->filled('stay_on_tab');
     }
 
     /**
@@ -388,6 +432,113 @@ class LeadController extends Controller
             $document->file_path,
             $document->original_name
         );
+    }
+
+    /**
+     * View (?inline=1) or download a Bank Visit file — needs the Bank Visit tab.
+     */
+    public function downloadBankVisitFile(Lead $lead, \App\Models\BankVisitFile $file)
+    {
+        $this->authorize('bank_visit.view');
+        $this->guardTab($lead, 'bank_visit');
+
+        if ($file->lead_id !== $lead->id) {
+            abort(404);
+        }
+
+        $disk = \Illuminate\Support\Facades\Storage::disk('public');
+        if (! $disk->exists($file->file_path)) {
+            abort(404, 'File not found.');
+        }
+
+        return request()->boolean('inline')
+            ? $disk->response($file->file_path, $file->original_name)
+            : $disk->download($file->file_path, $file->original_name);
+    }
+
+    /**
+     * Remove a Bank Visit file — needs the Bank Visit tab with edit access.
+     */
+    public function deleteBankVisitFile(Lead $lead, \App\Models\BankVisitFile $file): RedirectResponse
+    {
+        $this->authorize('bank_visit.update');
+        $this->guardTab($lead, 'bank_visit', true);
+
+        if ($file->lead_id !== $lead->id) {
+            abort(404);
+        }
+
+        $name = $file->original_name;
+        app(\App\Services\BankVisitFileService::class)->delete($file);
+        $lead->logActivity(auth()->id(), 'document_deleted', "Bank Visit file '{$name}' removed");
+
+        return redirect()->to(route('admin.leads.edit', $lead).'#bank-visit-tab')
+            ->with('success', 'Bank Visit file removed.');
+    }
+
+    /**
+     * View (?inline=1) or download a disbursement's quotation — needs the Disbursement tab.
+     */
+    public function downloadDisbursementQuotation(Lead $lead, \App\Models\LeadDisbursement $disbursement)
+    {
+        $this->authorize('disbursement.view');
+        $this->guardTab($lead, 'disbursement');
+
+        if ($disbursement->lead_id !== $lead->id || ! $disbursement->hasQuotation()) {
+            abort(404);
+        }
+
+        $disk = \Illuminate\Support\Facades\Storage::disk('public');
+        if (! $disk->exists($disbursement->quotation_path)) {
+            abort(404, 'File not found.');
+        }
+
+        $name = $disbursement->quotation_original_name ?: basename($disbursement->quotation_path);
+
+        return request()->boolean('inline')
+            ? $disk->response($disbursement->quotation_path, $name)
+            : $disk->download($disbursement->quotation_path, $name);
+    }
+
+    /**
+     * View (?inline=1) or download a file from a tab's upload slots — needs that tab.
+     */
+    public function downloadTabFile(Lead $lead, \App\Models\LeadTabFile $file)
+    {
+        if ($file->lead_id !== $lead->id) {
+            abort(404);
+        }
+        $this->authorize("{$file->tab}.view");
+        $this->guardTab($lead, $file->tab);
+
+        $disk = \Illuminate\Support\Facades\Storage::disk('public');
+        if (! $disk->exists($file->file_path)) {
+            abort(404, 'File not found.');
+        }
+
+        return request()->boolean('inline')
+            ? $disk->response($file->file_path, $file->original_name)
+            : $disk->download($file->file_path, $file->original_name);
+    }
+
+    /**
+     * Remove a file from a tab's upload slots — needs that tab with edit access.
+     */
+    public function deleteTabFile(Lead $lead, \App\Models\LeadTabFile $file): RedirectResponse
+    {
+        if ($file->lead_id !== $lead->id) {
+            abort(404);
+        }
+        $this->authorize("{$file->tab}.update");
+        $this->guardTab($lead, $file->tab, true);
+
+        $label = \App\Support\LeadTabs::label($file->tab).': '.\App\Support\LeadTabFileSlots::label($file->tab, $file->slot);
+        $name = $file->original_name;
+        app(\App\Services\LeadTabFileService::class)->delete($file);
+        $lead->logActivity(auth()->id(), 'document_deleted', "{$label} '{$name}' removed");
+
+        return redirect()->to(route('admin.leads.edit', $lead).'#'.\App\Support\LeadTabs::dom($file->tab).'-tab')
+            ->with('success', 'File removed.');
     }
 
     /**
@@ -555,10 +706,15 @@ class LeadController extends Controller
     {
         $this->authorize('leads.delete');
 
+        // A reason is required. The lead is soft-deleted: its documents, files, queries and history
+        // are kept (hidden everywhere) and an Admin can restore it from Deleted Leads.
+        $reason = request()->validate(['delete_reason' => ['required', 'string', 'min:5', 'max:1000']])['delete_reason'];
+        $lead->forceFill(['deleted_by' => auth()->id(), 'delete_reason' => $reason])->saveQuietly();
+        $lead->logActivity(auth()->id(), 'deleted', "Lead deleted: {$reason}");
         $lead->delete();
 
         return redirect()->route('admin.leads.index')
-            ->with('success', "Lead \"{$lead->name}\" deleted.");
+            ->with('success', "Lead \"{$lead->name}\" deleted. Its files and queries are kept — it can be restored from Deleted Leads.");
     }
 
     /**
@@ -614,15 +770,60 @@ class LeadController extends Controller
             return redirect()->to($backTo)->with('error', $e->getMessage());
         }
 
-        $message = $record->action === \App\Models\LeadTransfer::ACTION_COMPLETED
-            ? "{$record->from_role_name} submitted — all roles are done for lead \"{$lead->name}\"."
-            : "Lead \"{$lead->name}\" submitted and transferred to {$record->toUser?->name} ({$record->to_role_name}).";
+        $message = match ($record->action) {
+            \App\Models\LeadTransfer::ACTION_COMPLETED => "{$record->from_role_name} submitted — all roles are done for lead \"{$lead->name}\".",
+            \App\Models\LeadTransfer::ACTION_RETURNED => "Lead \"{$lead->name}\" returned to {$record->toUser?->name} ({$record->to_role_name}).",
+            default => "Lead \"{$lead->name}\" submitted and transferred to {$record->toUser?->name} ({$record->to_role_name}).",
+        };
 
         // The sender usually can't open the lead any more, so land them on their list.
         $stillVisible = LeadModuleAccess::canAccessLead($request->user(), $lead->fresh());
 
         return redirect()->to($stillVisible ? route('admin.leads.show', $lead) : route('admin.leads.index'))
             ->with('success', $message);
+    }
+
+    /**
+     * The current role's employee temporarily sends the lead back to an earlier role for 1–12 hours
+     * (only roles with "allow send back"). It returns to them when that role submits.
+     */
+    public function sendBack(\Illuminate\Http\Request $request, Lead $lead): RedirectResponse
+    {
+        if (! LeadModuleAccess::canAccessLead($request->user(), $lead)) {
+            abort(403, 'You do not have permission to act on this lead.');
+        }
+
+        $validated = $request->validate([
+            'send_back_role_id' => ['required', 'integer'],
+            'send_back_hours' => ['required', 'integer', 'min:' . LeadWorkflow::SEND_BACK_MIN_HOURS, 'max:' . LeadWorkflow::SEND_BACK_MAX_HOURS],
+            'send_back_remarks' => ['required', 'string', 'max:1000'],
+            'submit_role_id' => ['nullable', 'integer'],
+        ], [
+            'send_back_remarks.required' => 'Write what needs to be done, so the earlier role knows why the lead came back.',
+        ]);
+
+        try {
+            $record = app(LeadWorkflow::class)->sendBack(
+                $lead,
+                $request->user(),
+                (int) $validated['send_back_role_id'],
+                (int) $validated['send_back_hours'],
+                $validated['send_back_remarks'],
+                isset($validated['submit_role_id']) ? (int) $validated['submit_role_id'] : null,
+            );
+        } catch (WorkflowException $e) {
+            if ($e->getCode() === 403) {
+                abort(403, $e->getMessage());
+            }
+
+            return redirect()->route('admin.leads.show', $lead)->with('error', $e->getMessage());
+        }
+
+        $hours = (int) $validated['send_back_hours'];
+        $stillVisible = LeadModuleAccess::canAccessLead($request->user(), $lead->fresh());
+
+        return redirect()->to($stillVisible ? route('admin.leads.show', $lead) : route('admin.leads.index'))
+            ->with('success', "Lead \"{$lead->name}\" sent back to {$record->toUser?->name} ({$record->to_role_name}) for {$hours} " . ($hours === 1 ? 'hour' : 'hours') . ". It comes back to you when they submit.");
     }
 
     /**
@@ -687,7 +888,7 @@ class LeadController extends Controller
         $pdf->setPaper('a4', 'portrait');
 
         $relativePath = 'inspection_sheets/' . $lead->id . '/inspection_sheet_lead_' . $lead->id . '.pdf';
-        $destPath = storage_path('app/public/' . $relativePath);
+        $destPath = \Illuminate\Support\Facades\Storage::disk('public')->path($relativePath);
         if (! is_dir(dirname($destPath))) {
             mkdir(dirname($destPath), 0755, true);
         }
@@ -712,7 +913,7 @@ class LeadController extends Controller
         }
 
         $relativePath = 'inspection_sheets/' . $lead->id . '/inspection_sheet_lead_' . $lead->id . '.pdf';
-        $fullPath = storage_path('app/public/' . $relativePath);
+        $fullPath = \Illuminate\Support\Facades\Storage::disk('public')->path($relativePath);
 
         if (is_file($fullPath)) {
             return \Illuminate\Support\Facades\Storage::disk('public')->download(
@@ -756,7 +957,7 @@ class LeadController extends Controller
         $this->guardTab($lead, 'cma');
 
         $relativePath = 'cma/' . $lead->id . '/CMA.xlsx';
-        $fullPath = storage_path('app/public/' . $relativePath);
+        $fullPath = \Illuminate\Support\Facades\Storage::disk('public')->path($relativePath);
 
         if (! is_file($fullPath)) {
             if (auth()->user()?->can('cma.generate')) {
@@ -795,7 +996,7 @@ class LeadController extends Controller
         $this->guardTab($lead, 'dpr');
 
         $relativePath = 'dpr/' . $lead->id . '/DPR.docx';
-        $fullPath = storage_path('app/public/' . $relativePath);
+        $fullPath = \Illuminate\Support\Facades\Storage::disk('public')->path($relativePath);
 
         if (! is_file($fullPath)) {
             if (auth()->user()?->can('dpr.generate')) {
@@ -835,7 +1036,7 @@ class LeadController extends Controller
         $this->guardTab($lead, 'or');
 
         $relativePath = 'or/' . $lead->id . '/OR.docx';
-        $fullPath = storage_path('app/public/' . $relativePath);
+        $fullPath = \Illuminate\Support\Facades\Storage::disk('public')->path($relativePath);
 
         if (! is_file($fullPath)) {
             if (auth()->user()?->can('or.generate')) {
@@ -875,13 +1076,13 @@ class LeadController extends Controller
         $this->guardTab($lead, 'sbi_stock_statement');
 
         $relativePath = 'sbi-stock-statement/' . $lead->id . '/SBI_Stock_Statement.xlsx';
-        $fullPath = storage_path('app/public/' . $relativePath);
+        $fullPath = \Illuminate\Support\Facades\Storage::disk('public')->path($relativePath);
 
         if (! is_file($fullPath)) {
             $altRelative = 'sbi_stock_statement/' . $lead->id . '/SBI_Stock_statement.xlsx';
-            if (is_file(storage_path('app/public/' . $altRelative))) {
+            if (is_file(\Illuminate\Support\Facades\Storage::disk('public')->path($altRelative))) {
                 $relativePath = $altRelative;
-                $fullPath = storage_path('app/public/' . $altRelative);
+                $fullPath = \Illuminate\Support\Facades\Storage::disk('public')->path($altRelative);
             } elseif (auth()->user()?->can('sbi_stock_statement.generate')) {
                 $lead->load('city');
                 $relativePath = $generator->generate($lead);

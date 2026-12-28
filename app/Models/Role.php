@@ -19,6 +19,7 @@ class Role extends SpatieRole
         'sla_days',
         'lead_tabs',
         'lead_step',
+        'allow_send_back',
     ];
 
     /**
@@ -26,6 +27,13 @@ class Role extends SpatieRole
      *
      * @return array<string, string>
      */
+    protected static function booted(): void
+    {
+        // LeadWorkflow keeps this request's workflow roles; a changed role makes it re-read them.
+        static::saved(fn () => \App\Services\LeadWorkflow::forgetRoleCache());
+        static::deleted(fn () => \App\Services\LeadWorkflow::forgetRoleCache());
+    }
+
     protected function casts(): array
     {
         return [
@@ -33,6 +41,7 @@ class Role extends SpatieRole
             'lead_tabs' => 'array',
             'lead_step' => 'integer',
             'sla_days' => 'integer',
+            'allow_send_back' => 'boolean',
         ];
     }
 

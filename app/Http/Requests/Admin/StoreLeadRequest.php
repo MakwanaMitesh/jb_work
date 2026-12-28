@@ -6,6 +6,18 @@ use Illuminate\Foundation\Http\FormRequest;
 
 class StoreLeadRequest extends FormRequest
 {
+    /**
+     * Document Master's "Required" documents are not demanded on every save — a lead is filled in
+     * tab by tab (Save & Next). They are enforced when the lead is transferred to the next role
+     * (LeadWorkflow::tabProgress(), Documents tab).
+     */
+    private const REQUIRE_DOCUMENTS_ON_SAVE = false;
+
+    protected function prepareForValidation(): void
+    {
+        $this->merge(\App\Support\LeadFieldRules::normalize($this->all()));
+    }
+
     public function authorize(): bool
     {
         return $this->user()->can('leads.create');
@@ -18,7 +30,7 @@ class StoreLeadRequest extends FormRequest
      */
     public function rules(): array
     {
-        return array_merge(\App\Support\ApplicationFormData::rules(), \App\Support\StockStatementData::rules(), \App\Support\OpinionReportData::rules(), \App\Support\CmaProfileData::rules(), \App\Support\DprData::rules(), [
+        return array_merge(\App\Support\ApplicationFormData::rules(), \App\Support\StockStatementData::rules(), \App\Support\OpinionReportData::rules(), \App\Support\CmaProfileData::rules(), \App\Support\DprData::rules(), \App\Services\LeadQueryService::leadFormRules(), \App\Services\BankVisitFileService::rules(), \App\Services\LeadDisbursementService::rules(), \App\Services\LeadTabFileService::rules(), [
             'name' => ['required', 'string', 'max:150'],
             'email' => ['nullable', 'email', 'max:255'],
             'mobile_number' => ['required', 'string', 'regex:/^\+?[1-9]\d{1,14}$/'],
@@ -106,12 +118,12 @@ class StoreLeadRequest extends FormRequest
             'current_loans.*.emi' => ['nullable', 'string', 'max:50'],
             'current_loans.*.outstanding_amount' => ['nullable', 'string', 'max:50'],
             'current_loans.*.tenure' => ['nullable', 'string', 'max:50'],
-        ]);
+        ], \App\Support\LeadFieldRules::rules(null)); // Aadhaar / PAN / GST / IFSC formats, numeric amounts
     }
 
     public function messages(): array
     {
-        return [
+        return \App\Services\LeadQueryService::leadFormMessages() + \App\Services\BankVisitFileService::messages() + \App\Services\LeadDisbursementService::messages() + \App\Services\LeadTabFileService::messages() + [
             'mobile_number.regex' => 'The mobile number must be a valid phone number (e.g. +919876543210).',
             'alternate_mobile_number.regex' => 'The alternate mobile number must be a valid phone number (e.g. +919876543210).',
         ];
@@ -120,6 +132,16 @@ class StoreLeadRequest extends FormRequest
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
+            // One lead in progress per mobile number.
+            if (! $validator->errors()->has('mobile_number') && ($other = \App\Support\LeadFieldRules::duplicateOf($this->input('mobile_number'), null))) {
+                $validator->errors()->add('mobile_number', \App\Support\LeadFieldRules::duplicateMessage($other));
+            }
+
+            // "Completed" is set by the workflow when the last role finishes, not by hand.
+            if ($statusError = app(\App\Services\LeadWorkflow::class)->statusError(null, $this->input('status'))) {
+                $validator->errors()->add('status', $statusError);
+            }
+
             $productId = $this->input('loan_product_id');
             $constitutionId = $this->input('constitution_id');
             
@@ -154,7 +176,7 @@ class StoreLeadRequest extends FormRequest
                 $frontFile = $this->file("documents.{$code}.front") ?? $this->file("documents.{$id}.front");
                 $backFile = $this->file("documents.{$code}.back") ?? $this->file("documents.{$id}.back");
 
-                if ($docType->is_required) {
+                if (self::REQUIRE_DOCUMENTS_ON_SAVE && $docType->is_required) {
                     if (!$frontFile) {
                         $validator->errors()->add("documents.{$code}.front", "The {$docType->name} (Front side) is required.");
                     }
@@ -175,7 +197,7 @@ class StoreLeadRequest extends FormRequest
                     $files = [$files];
                 }
 
-                if ($docType->is_required && empty($files)) {
+                if (self::REQUIRE_DOCUMENTS_ON_SAVE && $docType->is_required && empty($files)) {
                     $validator->errors()->add("documents.{$code}", "At least one {$docType->name} document is required.");
                 }
 
@@ -186,7 +208,7 @@ class StoreLeadRequest extends FormRequest
                 }
             } else {
                 $singleFile = $this->file("documents.{$code}.file") ?? $this->file("documents.{$id}.file") ?? $this->file("documents.{$code}") ?? $this->file("documents.{$id}");
-                if ($docType->is_required && !$singleFile) {
+                if (self::REQUIRE_DOCUMENTS_ON_SAVE && $docType->is_required && !$singleFile) {
                     $validator->errors()->add("documents.{$code}", "The {$docType->name} document is required.");
                 }
 

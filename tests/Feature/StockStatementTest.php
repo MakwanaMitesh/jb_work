@@ -58,7 +58,7 @@ class StockStatementTest extends TestCase
     {
         // The existing generator writes under the real storage/app/public path.
         foreach (Lead::withTrashed()->pluck('id') as $id) {
-            File::deleteDirectory(storage_path('app/public/sbi-stock-statement/' . $id));
+            File::deleteDirectory(\Illuminate\Support\Facades\Storage::disk('public')->path('sbi-stock-statement/' . $id));
         }
 
         parent::tearDown();
@@ -145,7 +145,7 @@ class StockStatementTest extends TestCase
     {
         $lead ??= $this->lead;
 
-        return $this->readSheet(file_get_contents(storage_path('app/public/sbi-stock-statement/' . $lead->id . '/SBI_Stock_Statement.xlsx')));
+        return $this->readSheet(file_get_contents(\Illuminate\Support\Facades\Storage::disk('public')->path('sbi-stock-statement/' . $lead->id . '/SBI_Stock_Statement.xlsx')));
     }
 
     /**
@@ -192,11 +192,11 @@ class StockStatementTest extends TestCase
 
     // ---- the tab -------------------------------------------------------
 
-    public function test_stock_statement_tab_comes_right_after_documents(): void
+    public function test_stock_statement_tab_comes_right_after_opinion_report(): void
     {
         $html = $this->editPage()->assertOk()->getContent();
 
-        $order = array_map(fn ($id) => strpos($html, 'id="' . $id . '"'), ['kyc-tab', 'bank-loan-tab', 'application-form-tab', 'documents-tab', 'stock-statement-tab', 'bank-tab', 'business-tab', 'loan-tab']);
+        $order = array_map(fn ($id) => strpos($html, 'id="' . $id . '"'), ['kyc-tab', 'bank-loan-tab', 'application-form-tab', 'opinion-report-tab', 'stock-statement-tab', 'documents-tab', 'bank-tab', 'business-tab', 'loan-tab']);
         $this->assertNotContains(false, $order);
         $sorted = $order;
         sort($sorted);
@@ -351,11 +351,11 @@ class StockStatementTest extends TestCase
         $this->actingAs($this->admin)->put(route('admin.leads.update', $this->lead), [
             'name' => 'Ravi Patel', 'mobile_number' => '9876501234', 'loan_product_id' => $this->product->id, 'status' => 'new',
             'business_name' => 'Patel Traders Pvt Ltd', 'cc_amount' => '7,50,000',
-        ]);
+        ])->assertSessionHasNoErrors();
 
         $d = StockStatementData::for($this->lead->fresh());
         $this->assertSame('Patel Traders Pvt Ltd', $d['company_name'], 'linked field follows');
-        $this->assertSame('7,50,000', $d['cc_limit']);
+        $this->assertSame('750000', $d['cc_limit'], 'amounts are stored as plain numbers ("7,50,000" is cleaned)');
     }
 
     public function test_stock_specific_values_survive_lead_edits(): void
@@ -634,7 +634,7 @@ class StockStatementTest extends TestCase
         $this->assertSame($before, md5_file($path));
 
         $zip = new ZipArchive();
-        $zip->open(storage_path('app/public/sbi-stock-statement/' . $this->lead->id . '/SBI_Stock_Statement.xlsx'));
+        $zip->open(\Illuminate\Support\Facades\Storage::disk('public')->path('sbi-stock-statement/' . $this->lead->id . '/SBI_Stock_Statement.xlsx'));
         $this->assertFalse($zip->locateName('xl/calcChain.xml'));
         $this->assertStringContainsString('fullCalcOnLoad="1"', $zip->getFromName('xl/workbook.xml'));
         // Static layout is untouched.

@@ -225,7 +225,7 @@
         @else
             <div class="d-flex flex-wrap gap-2">
                 @foreach ($effective as $permission)
-                    <span class="jb-badge jb-badge-sm jb-badge-slate">{{ $permission }}</span>
+                    <span class="jb-badge jb-badge-sm jb-badge-slate jb-badge-wrap">{{ $permission }}</span>
                 @endforeach
             </div>
         @endif

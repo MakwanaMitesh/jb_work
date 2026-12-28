@@ -13,8 +13,8 @@
         <!-- Bootstrap 5.3 -->
         <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css">
 
-        <link rel="stylesheet" href="{{ asset('css/jb-tokens.css') }}">
-        <link rel="stylesheet" href="{{ asset('css/bootstrap-theme.css') }}">
+        <link rel="stylesheet" href="{{ asset('css/jb-tokens.css') }}?v={{ @filemtime(public_path('css/jb-tokens.css')) }}">
+        <link rel="stylesheet" href="{{ asset('css/bootstrap-theme.css') }}?v={{ @filemtime(public_path('css/bootstrap-theme.css')) }}">
 
         @vite(['resources/js/app.js'])
     </head>

@@ -231,8 +231,11 @@ class EmployeeController extends Controller
 
         $employee->syncRoles($this->resolveAssignableRole($request, $employee));
 
+        // Inactive now, or moved out of a workflow role: their open leads go to someone else.
+        $handOff = \App\Services\LeadWorkflow::handOffSummary(app(\App\Services\LeadWorkflow::class)->handOffLeadsOf($employee->fresh(), auth()->user()));
+
         return redirect()->route('admin.employees.index')
-            ->with('success', "Employee \"{$employee->name}\" updated successfully.");
+            ->with('success', "Employee \"{$employee->name}\" updated successfully." . $handOff);
     }
 
     /**
@@ -249,8 +252,10 @@ class EmployeeController extends Controller
         $employee->update(['status' => $employee->isActive() ? 'inactive' : 'active']);
 
         $label = $employee->isActive() ? 'activated' : 'deactivated';
+        // Deactivated: the open leads they held go to another active employee of the same role.
+        $handOff = $employee->isActive() ? '' : \App\Services\LeadWorkflow::handOffSummary(app(\App\Services\LeadWorkflow::class)->handOffLeadsOf($employee, auth()->user()));
 
-        return back()->with('success', "Employee \"{$employee->name}\" {$label}.");
+        return back()->with('success', "Employee \"{$employee->name}\" {$label}." . $handOff);
     }
 
     /**
@@ -270,9 +275,11 @@ class EmployeeController extends Controller
         }
 
         $employee->delete();
+        // Their open leads go to another active employee of the same role.
+        $handOff = \App\Services\LeadWorkflow::handOffSummary(app(\App\Services\LeadWorkflow::class)->handOffLeadsOf($employee, auth()->user()));
 
         return redirect()->route('admin.employees.index')
-            ->with('success', "Employee \"{$employee->name}\" deleted.");
+            ->with('success', "Employee \"{$employee->name}\" deleted." . $handOff);
     }
 
     /**

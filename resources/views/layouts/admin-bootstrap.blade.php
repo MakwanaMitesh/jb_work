@@ -24,8 +24,8 @@
         <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 
         <!-- Theme layer mapping the existing design tokens onto Bootstrap -->
-        <link rel="stylesheet" href="{{ asset('css/jb-tokens.css') }}">
-        <link rel="stylesheet" href="{{ asset('css/bootstrap-theme.css') }}">
+        <link rel="stylesheet" href="{{ asset('css/jb-tokens.css') }}?v={{ @filemtime(public_path('css/jb-tokens.css')) }}">
+        <link rel="stylesheet" href="{{ asset('css/bootstrap-theme.css') }}?v={{ @filemtime(public_path('css/bootstrap-theme.css')) }}">
 
         {{-- app.js only: app.css is Tailwind and is deliberately not loaded here --}}
         @vite(['resources/js/app.js'])
@@ -44,6 +44,13 @@
                 </button>
 
                 <div class="d-flex align-items-center gap-3 ms-auto">
+                    @include('admin.notifications.partials.bell')
+
+                    <a href="{{ route('admin.chat.index') }}" class="jb-icon-btn jb-topbar-chat" title="Chat" aria-label="Chat">
+                        <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-3.8-.8L3 21l1.9-5.2A8.4 8.4 0 0 1 12 3a8.5 8.5 0 0 1 9 8.5Z"/></svg>
+                        <span class="jb-chat-count jb-hidden" data-chat-badge></span>
+                    </a>
+
                     <div class="dropdown">
                         <button class="btn btn-link d-flex align-items-center gap-2 p-1 px-2 rounded text-decoration-none dropdown-toggle" type="button" data-bs-toggle="dropdown" data-bs-display="static" aria-expanded="false">
                             @if (auth()->user()->profilePhotoUrl())
@@ -91,6 +98,8 @@
         </div>
 
         <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
+        @include('admin.chat.partials.notifier')
+        @include('admin.notifications.partials.bell-script')
         <script>
             document.addEventListener('DOMContentLoaded', () => {
                 // Toast handler (unchanged behaviour, SweetAlert2 via app.js)

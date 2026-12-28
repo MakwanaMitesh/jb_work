@@ -32,7 +32,7 @@
             </div>
         </div>
 
-        @include('admin.roles.partials.lead-tabs', ['selectedTabs' => old('lead_tabs', []), 'stepValue' => old('lead_step'), 'slaValue' => old('sla_days')])
+        @include('admin.roles.partials.lead-tabs', ['selectedTabs' => old('lead_tabs', []), 'stepValue' => old('lead_step'), 'slaValue' => old('sla_days'), 'sendBackValue' => (bool) old('allow_send_back')])
 
         <div class="jb-card p-4 p-sm-5 mb-4">
             <h3 class="jb-section-title mb-3">Permissions</h3>

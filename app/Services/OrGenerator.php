@@ -57,7 +57,7 @@ class OrGenerator
 
         $relativeDir = 'or/' . $lead->id;
         $relativePath = $relativeDir . '/OR.docx';
-        $destPath = storage_path('app/public/' . $relativePath);
+        $destPath = \Illuminate\Support\Facades\Storage::disk('public')->path($relativePath);
 
         if (! is_dir(dirname($destPath))) {
             mkdir(dirname($destPath), 0755, true);

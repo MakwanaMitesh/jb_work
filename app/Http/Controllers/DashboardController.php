@@ -114,6 +114,7 @@ class DashboardController extends Controller
             ->get();
 
         $recentRoughLeads = RoughLead::with(['city', 'assignedEmployee'])
+            ->visibleTo(auth()->user())
             ->latest()
             ->take(5)
             ->get();
@@ -198,11 +199,15 @@ class DashboardController extends Controller
                 'cmaProfile',
                 'opinionReport',
                 'stockStatement',
+                'applicationForm',
+                'roleAssignments',
             ])
             ->get();
 
         // 2. Compute pendency for all assigned leads using PendencyService
         $pendencyService = app(PendencyService::class);
+        $workflow->primeQueryTabs($assignedLeads->pluck('id')); // one query for every lead's open queries
+        $pendencyService->rememberPermissions($user);          // permission checks once, not per lead
         $leadPendencyMap = [];
         $myPendingWorkByLead = [];
         $pendingByModule = [];

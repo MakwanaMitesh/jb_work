@@ -8,11 +8,16 @@
 
         <div class="d-flex align-items-center justify-content-between">
             <h1 class="jb-page-title">Leads</h1>
-            @can('leads.create')
-                <a href="{{ route('admin.leads.create') }}" class="btn btn-primary">
-                    New Lead
-                </a>
-            @endcan
+            <div class="d-flex gap-2">
+                @can('leads.delete')
+                    <a href="{{ route('admin.leads.deleted') }}" class="btn btn-light">Deleted Leads</a>
+                @endcan
+                @can('leads.create')
+                    <a href="{{ route('admin.leads.create') }}" class="btn btn-primary">
+                        New Lead
+                    </a>
+                @endcan
+            </div>
         </div>
     </div>
 
@@ -50,11 +55,11 @@
         </div>
     @endif
 
-    <x-datatable-card-bs tableId="leads-table" searchPlaceholder="Search">
+    <x-datatable-card-bs tableId="leads-table" searchPlaceholder="Search name, mobile, email" :paginator="$leads" paginator-label="leads">
         <x-slot:filters>
             <div>
                 <label class="jb-form-label">Status</label>
-                <select data-filter-column="4" data-filter-type="regex" class="form-select form-select-sm" name="status">
+                <select class="form-select form-select-sm" name="status">
                     <option value="">All</option>
                     @foreach(\App\Models\Lead::STATUSES as $stKey => $stLabel)
                         @php
@@ -65,14 +70,15 @@
                                 strtolower($selectedStatus) === strtolower($stLabel)
                             );
                         @endphp
-                        <option value="{{ $stLabel }}" {{ $isSelected ? 'selected' : '' }}>{{ $stLabel }}</option>
+                        <option value="{{ $stKey }}" {{ $isSelected ? 'selected' : '' }}>{{ $stLabel }}</option>
                     @endforeach
                 </select>
             </div>
             <div>
                 <label class="jb-form-label">City</label>
-                <select data-filter-column="2" class="form-select form-select-sm" name="city">
+                <select class="form-select form-select-sm" name="city_id">
                     <option value="">All</option>
+                    <option value="unassigned" @selected(request('city_id') === 'unassigned')>Not set</option>
                     @php
                         $selectedCity = request('city_id') ?? request('city');
                     @endphp
@@ -83,53 +89,53 @@
                                 strtolower($selectedCity) === strtolower($city->name)
                             );
                         @endphp
-                        <option value="{{ $city->name }}" {{ $isSelected ? 'selected' : '' }}>{{ $city->name }}</option>
+                        <option value="{{ $city->id }}" {{ $isSelected ? 'selected' : '' }}>{{ $city->name }}</option>
                     @endforeach
                 </select>
             </div>
             <div>
                 <label class="jb-form-label">Assigned Agent</label>
-                <select data-filter-column="3" class="form-select form-select-sm">
+                <select class="form-select form-select-sm" name="agent_id">
                     <option value="">All</option>
                     @foreach ($agents as $agent)
-                        <option value="{{ $agent->name }}">{{ $agent->name }}</option>
+                        <option value="{{ $agent->id }}" @selected((string) request('agent_id') === (string) $agent->id)>{{ $agent->name }}</option>
                     @endforeach
                 </select>
             </div>
             <div>
                 <label class="jb-form-label">Loan Product</label>
-                <select data-filter-column="7" class="form-select form-select-sm">
+                <select class="form-select form-select-sm" name="loan_product_id">
                     <option value="">All</option>
                     @foreach ($loanProducts as $product)
-                        <option value="{{ $product->name }}">{{ $product->name }}</option>
+                        <option value="{{ $product->id }}" @selected((string) request('loan_product_id') === (string) $product->id)>{{ $product->name }}</option>
                     @endforeach
                 </select>
             </div>
             <div>
                 <label class="jb-form-label">Constitution</label>
-                <select data-filter-column="8" class="form-select form-select-sm">
+                <select class="form-select form-select-sm" name="constitution_id">
                     <option value="">All</option>
                     @foreach ($constitutions as $const)
-                        <option value="{{ $const->name }}">{{ $const->name }}</option>
+                        <option value="{{ $const->id }}" @selected((string) request('constitution_id') === (string) $const->id)>{{ $const->name }}</option>
                     @endforeach
                 </select>
             </div>
             @if ($tabRoles->isNotEmpty())
                 <div>
                     <label class="jb-form-label">Role</label>
-                    <select data-filter-column="5" class="form-select form-select-sm">
+                    <select class="form-select form-select-sm" name="role_id">
                         <option value="">All</option>
                         @foreach ($tabRoles as $tabRole)
-                            <option value="{{ $tabRole->name }}">{{ $tabRole->name }}</option>
+                            <option value="{{ $tabRole->id }}" @selected((int) request('role_id') === $tabRole->id)>{{ $tabRole->name }}</option>
                         @endforeach
                     </select>
                 </div>
                 <div>
                     <label class="jb-form-label">Assigned Employee</label>
-                    <select data-filter-column="9" class="form-select form-select-sm">
+                    <select class="form-select form-select-sm" name="team_user_id">
                         <option value="">All</option>
                         @foreach ($assignableUsers as $assignable)
-                            <option value="{{ $assignable->name }}">{{ $assignable->name }}</option>
+                            <option value="{{ $assignable->id }}" @selected((int) request('team_user_id') === $assignable->id)>{{ $assignable->name }}</option>
                         @endforeach
                     </select>
                 </div>
@@ -137,16 +143,23 @@
         </x-slot:filters>
 
         <x-slot:thead>
-            <th>Customer Name</th>
-            <th>Mobile Number</th>
+            @php
+                // Sorting is done by the server (the list is paged): each header links to its sort.
+                $sortLink = function (string $column, string $label) use ($sort, $direction) {
+                    $next = $sort === $column && $direction === 'asc' ? 'desc' : 'asc';
+                    $arrow = $sort === $column ? ($direction === 'asc' ? ' ▲' : ' ▼') : '';
+                    $url = request()->fullUrlWithQuery(['sort' => $column, 'direction' => $next, 'page' => null]);
+
+                    return new \Illuminate\Support\HtmlString('<a href="' . e($url) . '" class="jb-sort-link">' . e($label) . $arrow . '</a>');
+                };
+            @endphp
+            <th>{{ $sortLink('name', 'Customer Name') }}</th>
+            <th>{{ $sortLink('mobile_number', 'Mobile Number') }}</th>
             <th data-col="city">City</th>
             <th data-col="agent">Assigned Agent</th>
-            <th data-col="status">Status</th>
-            <th data-col="team">Assigned Team</th>
-            <th data-col="created">Created Date</th>
-            <th class="d-none">Loan Product</th>
-            <th class="d-none">Constitution</th>
-            <th class="d-none">Team Employees</th>
+            <th data-col="status">{{ $sortLink('status', 'Status') }}</th>
+            <th data-col="team">{{ $sortLink('deadline', 'Assigned Team') }}</th>
+            <th data-col="created">{{ $sortLink('created_at', 'Created Date') }}</th>
             <th class="text-end" style="width:4rem"></th>
         </x-slot:thead>
 
@@ -205,9 +218,6 @@
                     @endif
                 </td>
                 <td data-col="created" data-order="{{ $lead->created_at?->timestamp ?? 0 }}">{{ $lead->created_at?->format('M d, Y') ?? '—' }}</td>
-                <td class="d-none">{{ $lead->loanProduct?->name }}</td>
-                <td class="d-none">{{ $lead->constitution?->name ?? $lead->constitution_of_business }}</td>
-                <td class="d-none">{{ $lead->roleAssignments->map(fn ($a) => $a->user?->name)->filter()->implode(' | ') }}</td>
                 <td class="text-end">
                     <div class="dropdown">
                         <button class="jb-icon-btn" type="button" data-bs-toggle="dropdown" aria-expanded="false">
@@ -357,14 +367,11 @@
                             @can('leads.delete')
                                 <li><hr class="dropdown-divider"></li>
                                 <li>
-                                    <form method="POST" action="{{ route('admin.leads.destroy', $lead) }}" onsubmit="return confirm('Are you sure you want to delete this lead?');">
-                                        @csrf
-                                        @method('DELETE')
-                                        <button type="submit" class="dropdown-item dropdown-item-danger">
+                                    <button type="button" class="dropdown-item dropdown-item-danger" data-bs-toggle="modal" data-bs-target="#deleteLeadModal"
+                                        data-delete-url="{{ route('admin.leads.destroy', $lead) }}" data-lead-name="{{ $lead->name }}">
                                             <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
                                             <span>Delete</span>
-                                        </button>
-                                    </form>
+                                    </button>
                                 </li>
                             @endcan
                         </ul>
@@ -373,8 +380,52 @@
             </tr>
         @empty
             <tr>
-                <td colspan="10" class="text-center py-5" style="color:var(--slate-400)">No leads found.</td>
+                <td colspan="8" class="text-center py-5" style="color:var(--slate-400)">No leads found.</td>
             </tr>
         @endforelse
     </x-datatable-card-bs>
+
+    @can('leads.delete')
+        {{-- Delete asks for a reason and says what happens to the lead's data. --}}
+        <div class="modal fade" id="deleteLeadModal" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog">
+                <form method="POST" class="modal-content" id="deleteLeadForm" action="{{ old('_delete_url') }}">
+                    @csrf
+                    @method('DELETE')
+                    <input type="hidden" name="_delete_url" value="{{ old('_delete_url') }}">
+                    <div class="modal-header">
+                        <h5 class="modal-title">Delete lead <span data-lead-name></span>?</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="mb-2">The lead disappears from every list, dashboard, pendency and query page and its deadline alerts stop.</p>
+                        <p class="jb-muted mb-3">Nothing is erased: its documents, generated reports, queries and history are kept, and an Admin can restore it from <a href="{{ route('admin.leads.deleted') }}">Deleted Leads</a>.</p>
+                        <label class="jb-form-label" for="delete_reason">Reason <span class="text-danger">*</span></label>
+                        <textarea name="delete_reason" id="delete_reason" rows="3" class="form-control" required minlength="5" maxlength="1000" placeholder="e.g. Duplicate of another lead / customer not interested">{{ old('delete_reason') }}</textarea>
+                        @error('delete_reason') <div class="text-danger small mt-1">{{ $message }}</div> @enderror
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-danger">Delete lead</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+        <script>
+            document.addEventListener('DOMContentLoaded', () => {
+                const modal = document.getElementById('deleteLeadModal');
+                const form = document.getElementById('deleteLeadForm');
+                modal.addEventListener('show.bs.modal', (e) => {
+                    const btn = e.relatedTarget;
+                    if (!btn) return;
+                    form.action = btn.dataset.deleteUrl;
+                    form.querySelector('[name=_delete_url]').value = btn.dataset.deleteUrl;
+                    modal.querySelector('[data-lead-name]').textContent = btn.dataset.leadName;
+                });
+                @if ($errors->has('delete_reason') && old('_delete_url'))
+                    bootstrap.Modal.getOrCreateInstance(modal).show();
+                @endif
+            });
+        </script>
+    @endcan
 </x-admin-bootstrap-layout>

@@ -118,6 +118,20 @@ class LeadDocumentZipService
             }
         }
 
+        // 4b. Application Form (only once generated: generating needs its required fields filled)
+        if (! $user || ($user->can('application_form.download') && \App\Support\LeadModuleAccess::tabAllows($user, $lead, 'application_form'))) {
+            try {
+                $afPath = ApplicationFormGenerator::relativePath($lead);
+                $afDisk = Storage::disk(ApplicationFormGenerator::DISK);
+                if ($lead->applicationForm()->value('generated_path') === $afPath && $afDisk->exists($afPath)) {
+                    $zip->addFile($afDisk->path($afPath), 'Application_Form_' . $lead->id . '.xlsx');
+                    $fileCount++;
+                }
+            } catch (\Throwable $e) {
+                Log::warning("Could not include Application Form for lead {$lead->id} in ZIP: " . $e->getMessage());
+            }
+        }
+
         // 5. Pre-Sanction Inspection Sheet (PDF)
         // MUST ONLY be generated/included when BOTH conditions are true:
         // Bank = SBI (State Bank of India) AND Loan Type = Business Loan
@@ -306,7 +320,7 @@ class LeadDocumentZipService
      */
     protected function getStoragePath(string $relativePath): string
     {
-        $directPath = storage_path('app/public/' . $relativePath);
+        $directPath = \Illuminate\Support\Facades\Storage::disk('public')->path($relativePath);
         if (is_file($directPath)) {
             return $directPath;
         }

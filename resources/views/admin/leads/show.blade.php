@@ -447,7 +447,12 @@
                             </div>
                             <div class="col-12 col-md-6">
                                 <span class="jb-detail-label">ITR Password</span>
-                                <span class="jb-detail-value font-monospace">{{ $lead->itr_password ?: '—' }}</span>
+                                @if ($lead->itr_password)
+                                    <span class="jb-detail-value font-monospace" data-secret="{{ $lead->itr_password }}">••••••••</span>
+                                    <button type="button" class="btn btn-link btn-sm p-0" onclick="const s=this.previousElementSibling; const shown=s.textContent !== '••••••••'; s.textContent = shown ? '••••••••' : s.dataset.secret; this.textContent = shown ? 'Show' : 'Hide';">Show</button>
+                                @else
+                                    <span class="jb-detail-value">—</span>
+                                @endif
                             </div>
                         </div>
                     </div>
@@ -724,7 +729,12 @@
                         </div>
                         <div class="col-6 col-md-3">
                             <span class="jb-detail-label">GST Portal Password</span>
-                            <span class="jb-detail-value font-monospace">{{ $lead->gst_password ?: '—' }}</span>
+                            @if ($lead->gst_password)
+                                    <span class="jb-detail-value font-monospace" data-secret="{{ $lead->gst_password }}">••••••••</span>
+                                    <button type="button" class="btn btn-link btn-sm p-0" onclick="const s=this.previousElementSibling; const shown=s.textContent !== '••••••••'; s.textContent = shown ? '••••••••' : s.dataset.secret; this.textContent = shown ? 'Show' : 'Hide';">Show</button>
+                                @else
+                                    <span class="jb-detail-value">—</span>
+                                @endif
                         </div>
                     </div>
                 </div>
@@ -1039,6 +1049,8 @@
                                     'transferred' => 'jb-badge-indigo',
                                     'reassigned' => 'jb-badge-purple',
                                     'completed' => 'jb-badge-emerald',
+                                    'sent_back' => 'jb-badge-amber',
+                                    'returned' => 'jb-badge-teal',
                                     default => 'jb-badge-slate',
                                 };
                             @endphp
@@ -1046,7 +1058,7 @@
                                 <td class="text-nowrap">{{ $transfer->transferred_at->format('d M Y, h:i A') }}</td>
                                 <td><span class="jb-badge jb-badge-sm {{ $actionBadge }}">{{ $transfer->actionLabel() }}</span></td>
                                 <td class="fw-semibold">
-                                    @if (in_array($transfer->action, ['transferred', 'completed'], true))
+                                    @if (in_array($transfer->action, ['transferred', 'completed', 'sent_back', 'returned'], true))
                                         {{ $transfer->from_role_name }}{{ $transfer->to_role_name ? ' → ' . $transfer->to_role_name : '' }}
                                     @else
                                         {{ $transfer->to_role_name ?? $transfer->from_role_name ?? '—' }}
@@ -1205,7 +1217,12 @@
             document.getElementById(panelId).classList.remove('jb-hidden');
 
             document.querySelectorAll('.jb-tab-btn').forEach(btn => btn.classList.remove('active'));
-            document.getElementById(tabId).classList.add('active');
+            const btn = document.getElementById(tabId);
+            btn.classList.add('active');
+
+            // Phones: the tab bar is one sideways-scrolling row — bring the active tab into view.
+            const bar = btn.closest('.jb-tabs');
+            if (bar && bar.scrollWidth > bar.clientWidth) bar.scrollTo({ left: btn.offsetLeft - 16, behavior: 'smooth' });
         }
 
         document.addEventListener('DOMContentLoaded', function() {

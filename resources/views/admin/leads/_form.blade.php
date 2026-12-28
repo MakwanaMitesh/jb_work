@@ -43,96 +43,87 @@
         </div>
     @endif
 
+    @php
+        // Not the holder, but has unresolved queries to fix on this lead: only those tabs are open.
+        $myQueryTabs = ($lead && $formUser && ! $myLeadRole) ? $leadWorkflow->queryTabs($formUser, $lead) : [];
+    @endphp
+    @if ($myQueryTabs)
+        <div class="alert alert-warning d-flex flex-wrap align-items-center gap-2 mb-0 rounded-0 border-0" style="font-size:var(--text-sm)">
+            <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>
+            <span>
+                This lead has open queries for you — fix them in: <strong>{{ implode(', ', \App\Support\LeadTabs::labels($myQueryTabs)) }}</strong>.
+                The tabs stay open until the queries are resolved.
+            </span>
+            <a href="{{ route('admin.queries.show', $lead) }}" class="ms-auto btn btn-sm btn-warning">View queries</a>
+        </div>
+    @endif
+
+    @php
+        // Tab bar icons (SVG path data), keyed by LeadTabs key; a group uses its first tab's icon.
+        $tabIcons = [
+        'details_sheet' => 'M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z',
+        'bank_loan' => 'M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4',
+        'application_form' => 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4',
+        'documents' => 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z',
+        'sbi_stock_statement' => 'M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4',
+        'or' => 'M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z',
+        'cma' => 'M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z',
+        'dpr' => 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z',
+        'bank_details' => 'M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z',
+        'business_details' => 'M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z',
+        'loan_details' => 'M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z',
+        'file_submit' => 'M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12',
+        'bank_visit' => 'M17.657 16.657L13.414 20.9a2 2 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0zM15 11a3 3 0 11-6 0 3 3 0 016 0z',
+        'visit_query' => 'M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z',
+        'sanction' => 'M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z',
+        'disbursement' => 'M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z',
+        'post_inspection' => 'M15 12a3 3 0 11-6 0 3 3 0 016 0zM2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z',
+        'subsidy_claim' => 'M9 14l6-6m-5.5.5h.01m4.99 5h.01M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16l3.5-2 3.5 2 3.5-2 3.5 2z',
+        ];
+        $LT = \App\Support\LeadTabs::class;
+        $visibleChildren = fn (string $group) => array_values(array_filter($LT::childrenOf($group), fn ($k) => ! empty($leadTabs[$k])));
+    @endphp
+
     <div class="jb-tabs">
-        @if (! empty($leadTabs['details_sheet']))
-        <button type="button" onclick="switchTab('kyc-tab', 'kyc-panel')" id="kyc-tab" class="jb-tab-btn">
-            <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
-            <span>Details Sheet</span>
-            @include('admin.leads.partials.tab-status', ['tabKey' => 'details_sheet'])
-        </button>
-        @endif
-
-        @if (! empty($leadTabs['bank_loan']))
-        <button type="button" onclick="switchTab('bank-loan-tab', 'bank-loan-panel')" id="bank-loan-tab" class="jb-tab-btn">
-            <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
-            <span>Pre Sanction</span>
-            @include('admin.leads.partials.tab-status', ['tabKey' => 'bank_loan'])
-        </button>
-        @endif
-
-        @if (! empty($leadTabs['application_form']))
-                <button type="button" onclick="switchTab('application-form-tab', 'application-form-panel')" id="application-form-tab" class="jb-tab-btn">
-                    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
-                    <span>Application Form</span>
-                    @include('admin.leads.partials.tab-status', ['tabKey' => 'application_form'])
+        @foreach ($LT::topLevel() as $item)
+            @if ($item['type'] === 'tab')
+                @continue(empty($leadTabs[$item['key']]))
+                @php $dom = $LT::dom($item['key']); @endphp
+                <button type="button" onclick="switchTab('{{ $dom }}-tab', '{{ $dom }}-panel')" id="{{ $dom }}-tab" class="jb-tab-btn">
+                    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $tabIcons[$item['key']] ?? $tabIcons['documents'] }}"/></svg>
+                    <span>{{ $LT::label($item['key']) }}</span>
+                    @include('admin.leads.partials.tab-status', ['tabKey' => $item['key']])
                 </button>
-        @endif
-
-        @if (! empty($leadTabs['documents']))
-        <button type="button" onclick="switchTab('documents-tab', 'documents-panel')" id="documents-tab" class="jb-tab-btn">
-            <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-            <span>Documents</span>
-            @include('admin.leads.partials.tab-status', ['tabKey' => 'documents'])
-        </button>
-        @endif
-
-        @if (! empty($leadTabs['sbi_stock_statement']))
-        <button type="button" onclick="switchTab('stock-statement-tab', 'stock-statement-panel')" id="stock-statement-tab" class="jb-tab-btn">
-            <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
-            <span>Stock Statement</span>
-            @include('admin.leads.partials.tab-status', ['tabKey' => 'sbi_stock_statement'])
-        </button>
-        @endif
-
-        @if (! empty($leadTabs['or']))
-        <button type="button" onclick="switchTab('opinion-report-tab', 'opinion-report-panel')" id="opinion-report-tab" class="jb-tab-btn">
-            <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
-            <span>Opinion Report</span>
-            @include('admin.leads.partials.tab-status', ['tabKey' => 'or'])
-        </button>
-        @endif
-
-        @if (! empty($leadTabs['cma']))
-        <button type="button" onclick="switchTab('cma-tab', 'cma-panel')" id="cma-tab" class="jb-tab-btn">
-            <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-            <span>CMA</span>
-            @include('admin.leads.partials.tab-status', ['tabKey' => 'cma'])
-        </button>
-        @endif
-
-        @if (! empty($leadTabs['dpr']))
-        <button type="button" onclick="switchTab('dpr-tab', 'dpr-panel')" id="dpr-tab" class="jb-tab-btn">
-            <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-            <span>DPR</span>
-            @include('admin.leads.partials.tab-status', ['tabKey' => 'dpr'])
-        </button>
-        @endif
-
-        @if (! empty($leadTabs['bank_details']))
-        <button type="button" onclick="switchTab('bank-tab', 'bank-panel')" id="bank-tab" class="jb-tab-btn">
-            <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
-            <span>Bank Details</span>
-            @include('admin.leads.partials.tab-status', ['tabKey' => 'bank_details'])
-        </button>
-        @endif
-
-        @if (! empty($leadTabs['business_details']))
-        <button type="button" onclick="switchTab('business-tab', 'business-panel')" id="business-tab" class="jb-tab-btn">
-            <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
-            <span>Business Details</span>
-            @include('admin.leads.partials.tab-status', ['tabKey' => 'business_details'])
-        </button>
-        @endif
-
-        @if (! empty($leadTabs['loan_details']))
-        <button type="button" onclick="switchTab('loan-tab', 'loan-panel')" id="loan-tab" class="jb-tab-btn">
-            <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-            <span>Loan Details</span>
-            @include('admin.leads.partials.tab-status', ['tabKey' => 'loan_details'])
-        </button>
-        @endif
-
+            @else
+                @php $children = $visibleChildren($item['key']); @endphp
+                @continue($children === [])
+                @php $first = $LT::dom($children[0]); @endphp
+                {{-- Group tab: opens its first sub-tab; the sub-tab bar below the main bar switches between them. --}}
+                <button type="button" onclick="switchTab('{{ $first }}-tab', '{{ $first }}-panel')" id="{{ $item['key'] }}-group-tab" data-group-btn="{{ $item['key'] }}" class="jb-tab-btn">
+                    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $tabIcons[$LT::childrenOf($item['key'])[0]] ?? $tabIcons['documents'] }}"/></svg>
+                    <span>{{ $LT::groupLabel($item['key']) }}</span>
+                    <span class="jb-tab-count">{{ count($children) }}</span>
+                    <svg class="jb-tab-caret" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+                </button>
+            @endif
+        @endforeach
     </div>
+
+    {{-- Sub-tab bars: only the bar of the group whose sub-tab is open is shown (see switchTab()). --}}
+    @foreach (array_keys($LT::GROUPS) as $group)
+        @php $children = $visibleChildren($group); @endphp
+        @continue($children === [])
+        <div class="jb-subtabs jb-hidden" data-subtabs="{{ $group }}">
+            <span class="jb-subtabs-label">{{ $LT::groupLabel($group) }}</span>
+            @foreach ($children as $key)
+                @php $dom = $LT::dom($key); @endphp
+                <button type="button" onclick="switchTab('{{ $dom }}-tab', '{{ $dom }}-panel')" id="{{ $dom }}-tab" data-group="{{ $group }}" class="jb-subtab-btn">
+                    <span>{{ $LT::subLabel($key) }}</span>
+                    @include('admin.leads.partials.tab-status', ['tabKey' => $key])
+                </button>
+            @endforeach
+        </div>
+    @endforeach
 
     <div class="p-4 p-sm-5">
 
@@ -214,12 +205,12 @@
             <div class="row g-4">
                 <div class="col-6 col-md-3">
                     <x-input-label-bs for="aadhar_card" value="Aadhaar Card" />
-                    <x-text-input-bs id="aadhar_card" type="text" name="aadhar_card" :value="old('aadhar_card', $lead?->aadhar_card)" placeholder="Enter 12-digit Aadhaar Number" />
+                    <x-text-input-bs id="aadhar_card" type="text" name="aadhar_card" :value="old('aadhar_card', $lead?->aadhar_card)" placeholder="Enter 12-digit Aadhaar Number" inputmode="numeric" maxlength="14" />
                     <x-input-error-bs :messages="$errors->get('aadhar_card')" />
                 </div>
                 <div class="col-6 col-md-3">
                     <x-input-label-bs for="pan_card" value="PAN Card" />
-                    <x-text-input-bs id="pan_card" type="text" name="pan_card" :value="old('pan_card', $lead?->pan_card)" placeholder="Enter 10-digit PAN (e.g. ABCDE1234F)" />
+                    <x-text-input-bs id="pan_card" type="text" name="pan_card" :value="old('pan_card', $lead?->pan_card)" placeholder="Enter 10-digit PAN (e.g. ABCDE1234F)" maxlength="10" class="jb-input-upper" />
                     <x-input-error-bs :messages="$errors->get('pan_card')" />
                 </div>
                 <div class="col-6 col-md-3">
@@ -231,6 +222,12 @@
                     <x-input-label-bs for="fssai_license" value="FSSAI License No." />
                     <x-text-input-bs id="fssai_license" type="text" name="fssai_license" :value="old('fssai_license', $lead?->fssai_license)" placeholder="e.g. 10012022000123" />
                     <x-input-error-bs :messages="$errors->get('fssai_license')" />
+                </div>
+                <div class="col-6 col-md-3">
+                    <x-input-label-bs for="gst_number" value="GST Number" />
+                    <x-text-input-bs id="gst_number" type="text" name="gst_number" :value="old('gst_number', $lead?->gst_number)" maxlength="15" placeholder="Enter 15-character GSTIN" class="jb-input-upper" data-gst-number />
+                    <div class="jb-muted mt-1" style="font-size:var(--text-xs)">If filled, the GST Certificate must be uploaded in Documents before transfer.</div>
+                    <x-input-error-bs :messages="$errors->get('gst_number')" />
                 </div>
             </div>
 
@@ -272,7 +269,10 @@
                         </div>
                         <div class="col-12 col-md-6">
                             <x-input-label-bs for="itr_password" value="ITR Password" />
-                            <x-text-input-bs id="itr_password" type="text" name="itr_password" :value="old('itr_password', $lead?->itr_password)" placeholder="ITR Password" />
+                            <div class="input-group">
+                                <x-text-input-bs id="itr_password" type="password" name="itr_password" :value="old('itr_password', $lead?->itr_password)" placeholder="ITR Password" autocomplete="new-password" />
+                                <button type="button" class="btn btn-outline-secondary" onclick="const i=this.previousElementSibling; i.type = i.type === 'password' ? 'text' : 'password'; this.textContent = i.type === 'password' ? 'Show' : 'Hide';">Show</button>
+                            </div>
                             <x-input-error-bs :messages="$errors->get('itr_password')" />
                         </div>
                     </div>
@@ -735,7 +735,7 @@
                                         <input type="text" name="bank_details[{{ $index }}][account_type]" value="{{ $bank['account_type'] ?? '' }}" class="jb-inline-input" placeholder="e.g. Savings, Current">
                                     </td>
                                     <td>
-                                        <input type="text" name="bank_details[{{ $index }}][ifsc_code]" value="{{ $bank['ifsc_code'] ?? '' }}" class="jb-inline-input" placeholder="IFSC Code">
+                                        <input type="text" name="bank_details[{{ $index }}][ifsc_code]" value="{{ $bank['ifsc_code'] ?? '' }}" class="jb-inline-input jb-input-upper" placeholder="IFSC Code" maxlength="11">
                                     </td>
                                     <td class="text-center">
                                         <button type="button" onclick="removeBankRow(this)" class="jb-icon-btn" style="color:var(--red-500)">
@@ -820,9 +820,10 @@
                         <x-input-error-bs :messages="$errors->get('gst_applicable')" />
                     </div>
                     <div class="col-6 col-md-3">
-                        <x-input-label-bs for="gst_number" value="GST Number" />
-                        <x-text-input-bs id="gst_number" type="text" name="gst_number" :value="old('gst_number', $lead?->gst_number)" placeholder="Enter 15-character GSTIN" />
-                        <x-input-error-bs :messages="$errors->get('gst_number')" />
+                        {{-- Entered on the Details Sheet; shown here read-only (no name, so it is never submitted twice). --}}
+                        <x-input-label-bs for="gst_number_display" value="GST Number" />
+                        <x-text-input-bs id="gst_number_display" type="text" :value="old('gst_number', $lead?->gst_number)" readonly placeholder="Enter it in Details Sheet" data-gst-number-display />
+                        <div class="jb-muted mt-1" style="font-size:var(--text-xs)">Entered in the Details Sheet.</div>
                     </div>
                     <div class="col-6 col-md-3">
                         <x-input-label-bs for="gst_id" value="GST Portal ID" />
@@ -831,7 +832,10 @@
                     </div>
                     <div class="col-6 col-md-3">
                         <x-input-label-bs for="gst_password" value="GST Portal Password" />
-                        <x-text-input-bs id="gst_password" type="text" name="gst_password" :value="old('gst_password', $lead?->gst_password)" placeholder="Enter GST Portal Password" />
+                        <div class="input-group">
+                                <x-text-input-bs id="gst_password" type="password" name="gst_password" :value="old('gst_password', $lead?->gst_password)" placeholder="Enter GST Portal Password" autocomplete="new-password" />
+                                <button type="button" class="btn btn-outline-secondary" onclick="const i=this.previousElementSibling; i.type = i.type === 'password' ? 'text' : 'password'; this.textContent = i.type === 'password' ? 'Show' : 'Hide';">Show</button>
+                            </div>
                         <x-input-error-bs :messages="$errors->get('gst_password')" />
                     </div>
                 </div>
@@ -909,7 +913,7 @@
         <div id="loan-panel" class="tab-panel jb-hidden" @if (($leadTabs['loan_details'] ?? null) === 'view') data-readonly @endif>
             <div class="mb-4">
                 <x-input-label-bs for="required_loan_amount" value="Required Loan Amount" />
-                <x-text-input-bs id="required_loan_amount" type="text" name="required_loan_amount" :value="old('required_loan_amount', $lead?->required_loan_amount)" placeholder="Enter required loan amount (in ₹)" />
+                <x-text-input-bs id="required_loan_amount" type="text" name="required_loan_amount" :value="old('required_loan_amount', $lead?->required_loan_amount)" placeholder="Enter required loan amount (in ₹), e.g. 500000" inputmode="decimal" />
                 <x-input-error-bs :messages="$errors->get('required_loan_amount')" />
             </div>
 
@@ -920,7 +924,7 @@
                     <div class="d-flex flex-column gap-3">
                         <div>
                             <x-input-label-bs for="cc_amount" value="CC Amount" />
-                            <x-text-input-bs id="cc_amount" type="text" name="cc_amount" :value="old('cc_amount', $lead?->cc_amount)" placeholder="Enter CC loan amount (in ₹)" />
+                            <x-text-input-bs id="cc_amount" type="text" name="cc_amount" :value="old('cc_amount', $lead?->cc_amount)" placeholder="Enter CC loan amount (in ₹), e.g. 500000" inputmode="decimal" />
                             <x-input-error-bs :messages="$errors->get('cc_amount')" />
                         </div>
                         <div>
@@ -936,7 +940,7 @@
                     <div class="d-flex flex-column gap-3">
                         <div>
                             <x-input-label-bs for="term_loan_amount" value="Term Loan Amount" />
-                            <x-text-input-bs id="term_loan_amount" type="text" name="term_loan_amount" :value="old('term_loan_amount', $lead?->term_loan_amount)" placeholder="Enter term loan amount (in ₹)" />
+                            <x-text-input-bs id="term_loan_amount" type="text" name="term_loan_amount" :value="old('term_loan_amount', $lead?->term_loan_amount)" placeholder="Enter term loan amount (in ₹), e.g. 500000" inputmode="decimal" />
                             <x-input-error-bs :messages="$errors->get('term_loan_amount')" />
                         </div>
                         <div>
@@ -981,16 +985,16 @@
                                         <input type="text" name="current_loans[{{ $i }}][loan_type]" value="{{ old("current_loans.{$i}.loan_type", $loan['loan_type'] ?? '') }}" class="jb-inline-input" placeholder="e.g. Business, Home">
                                     </td>
                                     <td>
-                                        <input type="text" name="current_loans[{{ $i }}][loan_amount]" value="{{ old("current_loans.{$i}.loan_amount", $loan['loan_amount'] ?? '') }}" class="jb-inline-input" placeholder="Amount (₹)">
+                                        <input type="text" name="current_loans[{{ $i }}][loan_amount]" value="{{ old("current_loans.{$i}.loan_amount", $loan['loan_amount'] ?? '') }}" class="jb-inline-input" inputmode="decimal" placeholder="Amount (₹)">
                                     </td>
                                     <td>
                                         <input type="text" name="current_loans[{{ $i }}][disburse_date]" value="{{ old("current_loans.{$i}.disburse_date", $loan['disburse_date'] ?? '') }}" class="jb-inline-input" placeholder="DD/MM/YYYY">
                                     </td>
                                     <td>
-                                        <input type="text" name="current_loans[{{ $i }}][emi]" value="{{ old("current_loans.{$i}.emi", $loan['emi'] ?? '') }}" class="jb-inline-input" placeholder="EMI (₹)">
+                                        <input type="text" name="current_loans[{{ $i }}][emi]" value="{{ old("current_loans.{$i}.emi", $loan['emi'] ?? '') }}" class="jb-inline-input" inputmode="decimal" placeholder="EMI (₹)">
                                     </td>
                                     <td>
-                                        <input type="text" name="current_loans[{{ $i }}][outstanding_amount]" value="{{ old("current_loans.{$i}.outstanding_amount", $loan['outstanding_amount'] ?? '') }}" class="jb-inline-input" placeholder="Outstanding (₹)">
+                                        <input type="text" name="current_loans[{{ $i }}][outstanding_amount]" value="{{ old("current_loans.{$i}.outstanding_amount", $loan['outstanding_amount'] ?? '') }}" class="jb-inline-input" inputmode="decimal" placeholder="Outstanding (₹)">
                                     </td>
                                     <td>
                                         <input type="text" name="current_loans[{{ $i }}][tenure]" value="{{ old("current_loans.{$i}.tenure", $loan['tenure'] ?? '') }}" class="jb-inline-input" placeholder="Tenure (Months)">
@@ -1019,16 +1023,16 @@
         <div id="documents-panel" class="tab-panel jb-hidden" @if (($leadTabs['documents'] ?? null) === 'view') data-readonly @endif>
             <div class="border-bottom pb-3 mb-3">
                 <h3 class="fw-bold m-0" style="font-size:var(--text-base);color:var(--slate-900)">Lead Documents Checklist &amp; Upload</h3>
-                <p class="mt-1 mb-0" style="font-size:var(--text-xs);color:var(--slate-500)">Upload required KYC, financial, and project documents for this lead. New files are saved when you save the lead.</p>
+                <p class="mt-1 mb-0" style="font-size:var(--text-xs);color:var(--slate-500)">Upload the KYC, financial and project documents for this lead. New files are saved when you save the lead. Documents marked <span class="jb-badge jb-badge-red">Required</span> must all be uploaded before the lead can be transferred to the next role.</p>
             </div>
 
             <div class="table-responsive">
-                <table class="table table-bordered align-middle mb-0" style="font-size:var(--text-sm)">
+                <table class="table table-bordered align-middle mb-0 jb-doc-table" style="font-size:var(--text-sm)">
                     <thead class="table-light">
                         <tr>
                             <th>Document Name</th>
                             <th class="text-center" style="width:22%">Upload</th>
-                            <th class="text-center">Download</th>
+                            <th class="text-center">Preview / Download</th>
                             <th class="text-center">Remove</th>
                         </tr>
                     </thead>
@@ -1045,7 +1049,14 @@
                                 @php $docItem = $uploadedDocs->get($i); @endphp
                                 <tr>
                                     @if ($i === 0)
-                                        <td rowspan="{{ $rowCount }}">{{ $docType->name }}</td>
+                                        <td rowspan="{{ $rowCount }}">
+                                            {{ $docType->name }}
+                                            @if ($docType->is_required)
+                                                <span class="jb-badge jb-badge-red ms-1" title="Must be uploaded before the lead is transferred to the next role">Required</span>
+                                            @elseif ($code === \App\Models\Lead::GST_CERTIFICATE_CODE)
+                                                <span class="jb-badge jb-badge-red ms-1 {{ trim((string) old('gst_number', $lead?->gst_number)) === '' ? 'jb-hidden' : '' }}" data-gst-required-badge title="A GST Number is entered on the Details Sheet">Required</span>
+                                            @endif
+                                        </td>
 
                                         <td rowspan="{{ $rowCount }}" class="doc-item-wrapper">
                                             @can('documents.upload')
@@ -1093,7 +1104,18 @@
                                     @if ($docItem && $lead)
                                         <td class="text-center">
                                             @can('documents.download')
-                                                <a href="{{ route('admin.leads.documents.download', [$lead, $docItem]) }}" class="text-decoration-none" title="{{ $docItem->original_name }}">Download</a>
+                                                <div class="d-flex flex-wrap justify-content-center align-items-center gap-2">
+                                                    <button type="button" class="btn btn-outline-primary btn-sm" data-doc-preview
+                                                        data-url="{{ route('admin.leads.documents.download', [$lead, $docItem, 'inline' => 1]) }}"
+                                                        data-download-url="{{ route('admin.leads.documents.download', [$lead, $docItem]) }}"
+                                                        data-mime="{{ $docItem->mime_type }}"
+                                                        data-name="{{ $docItem->original_name }}"
+                                                        title="Preview {{ $docItem->original_name }}">Preview</button>
+                                                    <a href="{{ route('admin.leads.documents.download', [$lead, $docItem]) }}" class="text-decoration-none" title="{{ $docItem->original_name }}">Download</a>
+                                                </div>
+                                                @if ($docItem->side)
+                                                    <div class="text-muted" style="font-size:var(--text-xs)">{{ ucfirst($docItem->side) }}</div>
+                                                @endif
                                             @endcan
                                         </td>
                                         <td class="text-center">
@@ -1148,10 +1170,55 @@
         @if (! empty($leadTabs['dpr']))
             @include('admin.leads.partials.dpr', ['lead' => $lead])
         @endif
+
+        @if (! empty($leadTabs['sanction']))
+            @include('admin.leads.partials.tab-file-slots', ['lead' => $lead, 'tabKey' => 'sanction', 'intro' => 'Upload the Sanction Letter, Agreement and Stamp Duty — PDF only.'])
+        @endif
+
+        @if (! empty($leadTabs['post_inspection']))
+            @include('admin.leads.partials.tab-file-slots', ['lead' => $lead, 'tabKey' => 'post_inspection', 'intro' => 'Upload the invoice, post inspection report, completion certificate and balance sheet for this lead.'])
+        @endif
+
+        @if (! empty($leadTabs['subsidy_claim']))
+            @include('admin.leads.partials.tab-file-slots', ['lead' => $lead, 'tabKey' => 'subsidy_claim', 'intro' => 'Upload the photo for the subsidy claim.'])
+        @endif
+
+        @if (! empty($leadTabs['disbursement']))
+            @include('admin.leads.partials.disbursement-tab', ['lead' => $lead])
+        @endif
+
+        @if (! empty($leadTabs['bank_visit']))
+            @include('admin.leads.partials.bank-visit-tab', ['lead' => $lead])
+        @endif
+
+        {{-- New tabs: name only for now, fields to be added (LeadTabs::PLACEHOLDERS). --}}
+        @foreach (\App\Support\LeadTabs::PLACEHOLDERS as $placeholderKey)
+            @if (! empty($leadTabs[$placeholderKey]))
+                @if (isset(\App\Models\LeadQuery::SOURCES[$placeholderKey]))
+                    {{-- Visit Query / File Submit: raise queries on the earlier roles' tabs. --}}
+                    @include('admin.leads.partials.visit-query-tab', ['lead' => $lead, 'source' => $placeholderKey])
+                @else
+                    @include('admin.leads.partials.placeholder-tab', ['tabKey' => $placeholderKey])
+                @endif
+            @endif
+        @endforeach
     </div>
 </div>
 
 <script>
+// GST Number (Details Sheet) → mirrored read-only in Business Details, and marks the
+// GST Certificate as Required in Documents while it has a value.
+document.addEventListener('DOMContentLoaded', () => {
+    const gst = document.querySelector('[data-gst-number]');
+    if (!gst) return;
+    const sync = () => {
+        const value = gst.value.trim();
+        document.querySelectorAll('[data-gst-number-display]').forEach(el => { el.value = value.toUpperCase(); });
+        document.querySelectorAll('[data-gst-required-badge]').forEach(el => el.classList.toggle('jb-hidden', value === ''));
+    };
+    gst.addEventListener('input', sync);
+});
+
 let itrCardIndex = {{ count($itrs ?? []) }};
 
 function addItrCard() {
@@ -1279,7 +1346,7 @@ function addBankRow() {
             <input type="text" name="bank_details[\${bankRowIndex}][account_type]" value="" class="jb-inline-input" placeholder="e.g. Savings, Current">
         </td>
         <td>
-            <input type="text" name="bank_details[\${bankRowIndex}][ifsc_code]" value="" class="jb-inline-input" placeholder="IFSC Code">
+            <input type="text" name="bank_details[\${bankRowIndex}][ifsc_code]" value="" class="jb-inline-input jb-input-upper" placeholder="IFSC Code" maxlength="11">
         </td>
         <td class="text-center">
             <button type="button" onclick="removeBankRow(this)" class="jb-icon-btn" style="color:var(--red-500)">
@@ -1317,8 +1384,25 @@ function switchTab(tabId, panelId) {
     document.getElementById(panelId).classList.remove('jb-hidden');
 
     // Reset tab buttons — only the active/inactive state.
-    document.querySelectorAll('.jb-tab-btn').forEach(tab => tab.classList.remove('active'));
-    document.getElementById(tabId).classList.add('active');
+    document.querySelectorAll('.jb-tab-btn, .jb-subtab-btn').forEach(tab => tab.classList.remove('active'));
+    const btn = document.getElementById(tabId);
+    btn.classList.add('active');
+
+    // A sub-tab (DPR, Sanction…) also marks its group tab active and shows that group's sub-tab bar.
+    const group = btn.dataset.group || null;
+    document.querySelectorAll('[data-subtabs]').forEach(bar => bar.classList.toggle('jb-hidden', bar.dataset.subtabs !== group));
+    if (group) document.querySelector(`[data-group-btn="${group}"]`)?.classList.add('active');
+
+    // Phones: the tab bars are one sideways-scrolling row — bring the active tab(s) into view.
+    jbRevealActiveTabs();
+}
+
+function jbRevealActiveTabs() {
+    document.querySelectorAll('.jb-tabs, .jb-subtabs').forEach(bar => {
+        const active = bar.querySelector('.active');
+        if (!active || bar.scrollWidth <= bar.clientWidth) return;
+        bar.scrollTo({ left: active.offsetLeft - 16, behavior: 'smooth' }); // bar is position:relative
+    });
 }
 
 document.addEventListener('DOMContentLoaded', function() {
@@ -1334,6 +1418,7 @@ document.addEventListener('DOMContentLoaded', function() {
     document.querySelectorAll('.tab-panel[data-readonly]').forEach(panel => {
         panel.querySelectorAll('input, select, textarea').forEach(el => { el.disabled = true; });
         panel.querySelectorAll('button').forEach(btn => {
+            if (btn.hasAttribute('data-doc-preview')) return;
             if (!(btn.getAttribute('onclick') || '').startsWith('switchTab(')) btn.disabled = true;
         });
         const note = document.createElement('div');
@@ -1375,6 +1460,11 @@ document.addEventListener('DOMContentLoaded', function() {
     @endif
     @if (session('open_tab') === 'application-form' || collect($errors->keys())->contains(fn ($k) => str_starts_with($k, 'af')))
         if (document.getElementById('application-form-tab')) switchTab('application-form-tab', 'application-form-panel');
+    @endif
+    @if (collect($errors->keys())->contains(fn ($k) => str_starts_with($k, 'lq_file_submit.') || (str_starts_with($k, 'queries') && old('source') === 'file_submit')))
+        if (document.getElementById('file-submit-tab')) switchTab('file-submit-tab', 'file-submit-panel');
+    @elseif (collect($errors->keys())->contains(fn ($k) => str_starts_with($k, 'lq.') || str_starts_with($k, 'queries')))
+        if (document.getElementById('visit-query-tab')) switchTab('visit-query-tab', 'visit-query-panel');
     @endif
 
     // Track manual edits in Pre Sanction fields
@@ -1515,11 +1605,114 @@ function handleFileSelect(input, targetId) {
     if (input.files && input.files[0]) {
         const fileNameSpan = el.querySelector('.file-name');
         if (fileNameSpan) fileNameSpan.textContent = input.files[0].name;
+        attachLocalPreview(el, input);
         el.classList.remove('jb-hidden');
     } else {
         el.classList.add('jb-hidden');
     }
 }
+
+// Adds (or reuses) a "Preview" link next to a not-yet-saved file, showing it from the browser.
+function attachLocalPreview(container, input) {
+    let link = container.querySelector('.doc-local-preview');
+    if (!link) {
+        link = document.createElement('button');
+        link.type = 'button';
+        link.className = 'btn btn-link btn-sm p-0 ms-1 align-baseline doc-local-preview';
+        link.setAttribute('data-doc-preview', '');
+        link.textContent = 'Preview';
+        container.appendChild(link);
+    }
+    link._input = input;
+}
+
+// ---- Document preview modal ----
+let docPreviewObjectUrl = null;
+
+function getDocPreviewModal() {
+    let modalEl = document.getElementById('doc-preview-modal');
+    if (modalEl) return modalEl;
+    modalEl = document.createElement('div');
+    modalEl.id = 'doc-preview-modal';
+    modalEl.className = 'modal fade';
+    modalEl.tabIndex = -1;
+    modalEl.setAttribute('aria-hidden', 'true');
+    modalEl.innerHTML = `
+        <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title text-truncate" style="font-size:var(--text-base)"></h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-0 d-flex justify-content-center align-items-center bg-light" style="min-height:70vh"></div>
+                <div class="modal-footer">
+                    <a class="btn btn-outline-secondary btn-sm doc-preview-newtab" target="_blank" rel="noopener">Open in new tab</a>
+                    <a class="btn btn-primary btn-sm doc-preview-download">Download</a>
+                </div>
+            </div>
+        </div>`;
+    document.body.appendChild(modalEl);
+    modalEl.addEventListener('hidden.bs.modal', () => {
+        modalEl.querySelector('.modal-body').innerHTML = '';
+        if (docPreviewObjectUrl) { URL.revokeObjectURL(docPreviewObjectUrl); docPreviewObjectUrl = null; }
+    });
+    return modalEl;
+}
+
+function openDocPreview({ url, downloadUrl, mime, name }) {
+    const modalEl = getDocPreviewModal();
+    const body = modalEl.querySelector('.modal-body');
+    modalEl.querySelector('.modal-title').textContent = name || 'Document preview';
+    body.innerHTML = '';
+
+    const ext = (name || '').split('.').pop().toLowerCase();
+    const isImage = (mime || '').startsWith('image/') || ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg'].includes(ext);
+    const isPdf = mime === 'application/pdf' || ext === 'pdf';
+
+    if (isImage) {
+        const img = document.createElement('img');
+        img.src = url;
+        img.alt = name || '';
+        img.className = 'img-fluid';
+        img.style.maxHeight = '75vh';
+        body.appendChild(img);
+    } else if (isPdf) {
+        const frame = document.createElement('iframe');
+        frame.src = url;
+        frame.title = name || 'Document preview';
+        frame.style.cssText = 'width:100%;height:75vh;border:0';
+        body.appendChild(frame);
+    } else {
+        const msg = document.createElement('div');
+        msg.className = 'text-center text-muted p-5';
+        msg.textContent = 'Preview is not available for this file type. Use Download to open it.';
+        body.appendChild(msg);
+    }
+
+    const newTab = modalEl.querySelector('.doc-preview-newtab');
+    const download = modalEl.querySelector('.doc-preview-download');
+    newTab.href = url;
+    newTab.classList.toggle('d-none', !(isImage || isPdf));
+    download.href = downloadUrl || url;
+    download.setAttribute('download', name || '');
+
+    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+}
+
+document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-doc-preview]');
+    if (!btn) return;
+    e.preventDefault();
+    if (btn._input) {
+        const file = btn._input.files && btn._input.files[0];
+        if (!file) return;
+        if (docPreviewObjectUrl) URL.revokeObjectURL(docPreviewObjectUrl);
+        docPreviewObjectUrl = URL.createObjectURL(file);
+        openDocPreview({ url: docPreviewObjectUrl, mime: file.type, name: file.name });
+        return;
+    }
+    openDocPreview({ url: btn.dataset.url, downloadUrl: btn.dataset.downloadUrl, mime: btn.dataset.mime, name: btn.dataset.name });
+});
 
 function handleMultipleFileSelect(input) {
     const container = input.closest('.doc-item-wrapper');
@@ -1537,12 +1730,14 @@ function handleMultipleFileSelect(input) {
             existingRow = document.createElement('div');
             existingRow.setAttribute('data-for', rowId);
             existingRow.className = 'jb-file-selected-note';
-            existingRow.innerHTML = `<span>Selected:</span> <span class="fw-semibold text-truncate" style="max-width:180px">${input.files[0].name}</span>`;
+            existingRow.innerHTML = `<span>Selected:</span> <span class="fw-semibold text-truncate" style="max-width:180px"></span>`;
+            existingRow.querySelector('span.fw-semibold').textContent = input.files[0].name;
             selectedList.appendChild(existingRow);
         } else {
             const nameSpan = existingRow.querySelector('span.fw-semibold');
             if (nameSpan) nameSpan.textContent = input.files[0].name;
         }
+        attachLocalPreview(existingRow, input);
     }
 }
 

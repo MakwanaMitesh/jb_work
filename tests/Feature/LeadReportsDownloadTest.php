@@ -148,7 +148,7 @@ class LeadReportsDownloadTest extends TestCase
         $downloadResponse = $this->actingAs($this->admin)->get(route('admin.leads.cma.download', $this->lead));
         $downloadResponse->assertStatus(200);
 
-        $path = storage_path('app/public/cma/' . $this->lead->id . '/CMA.xlsx');
+        $path = \Illuminate\Support\Facades\Storage::disk('public')->path('cma/' . $this->lead->id . '/CMA.xlsx');
         $this->assertFileExists($path);
 
         $zip = new ZipArchive();
@@ -169,7 +169,7 @@ class LeadReportsDownloadTest extends TestCase
         $downloadResponse = $this->actingAs($this->admin)->get(route('admin.leads.sbi-stock-statement.download', $this->lead));
         $downloadResponse->assertStatus(200);
 
-        $path = storage_path('app/public/sbi-stock-statement/' . $this->lead->id . '/SBI_Stock_Statement.xlsx');
+        $path = \Illuminate\Support\Facades\Storage::disk('public')->path('sbi-stock-statement/' . $this->lead->id . '/SBI_Stock_Statement.xlsx');
         $this->assertFileExists($path);
 
         $zip = new ZipArchive();
@@ -188,7 +188,7 @@ class LeadReportsDownloadTest extends TestCase
         $downloadResponse = $this->actingAs($this->admin)->get(route('admin.leads.dpr.download', $this->lead));
         $downloadResponse->assertStatus(200);
 
-        $path = storage_path('app/public/dpr/' . $this->lead->id . '/DPR.docx');
+        $path = \Illuminate\Support\Facades\Storage::disk('public')->path('dpr/' . $this->lead->id . '/DPR.docx');
         $this->assertFileExists($path);
 
         $zip = new ZipArchive();
@@ -209,7 +209,7 @@ class LeadReportsDownloadTest extends TestCase
         $downloadResponse = $this->actingAs($this->admin)->get(route('admin.leads.or.download', $this->lead));
         $downloadResponse->assertStatus(200);
 
-        $path = storage_path('app/public/or/' . $this->lead->id . '/OR.docx');
+        $path = \Illuminate\Support\Facades\Storage::disk('public')->path('or/' . $this->lead->id . '/OR.docx');
         $this->assertFileExists($path);
 
         $zip = new ZipArchive();
@@ -230,7 +230,7 @@ class LeadReportsDownloadTest extends TestCase
         $downloadResponse = $this->actingAs($this->admin)->get(route('admin.leads.inspection-sheet.pdf', $this->lead));
         $downloadResponse->assertStatus(200);
 
-        $path = storage_path('app/public/inspection_sheets/' . $this->lead->id . '/inspection_sheet_lead_' . $this->lead->id . '.pdf');
+        $path = \Illuminate\Support\Facades\Storage::disk('public')->path('inspection_sheets/' . $this->lead->id . '/inspection_sheet_lead_' . $this->lead->id . '.pdf');
         $this->assertFileExists($path);
         $this->assertGreaterThan(1000, filesize($path));
     }

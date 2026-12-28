@@ -75,6 +75,14 @@ class PendencyController extends Controller
         $moduleLabels = $summaries ? array_unique(array_merge(...array_column($summaries, 'pending_modules'))) : [];
         sort($moduleLabels);
 
+        // The totals above count every matching lead; the table shows one page of them.
+        $perPage = in_array((int) request('per_page'), [10, 25, 50, 100], true) ? (int) request('per_page') : 25;
+        $page = \Illuminate\Pagination\LengthAwarePaginator::resolveCurrentPage();
+        $summaries = (new \Illuminate\Pagination\LengthAwarePaginator(
+            array_slice($summaries, ($page - 1) * $perPage, $perPage), count($summaries), $perPage, $page,
+            ['path' => \Illuminate\Pagination\LengthAwarePaginator::resolveCurrentPath()]
+        ))->withQueryString();
+
         return view('admin.pendency.index', compact(
             'summaries', 'totalActiveLeads', 'leadsWithPendingWork', 'totalPendingItems', 'completedLeads', 'cities', 'employees', 'moduleLabels', 'canFilterEmployee'
         ));

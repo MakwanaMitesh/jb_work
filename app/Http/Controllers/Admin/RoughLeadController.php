@@ -20,7 +20,7 @@ class RoughLeadController extends Controller
     {
         $this->authorize('rough_leads.view');
 
-        $query = RoughLead::with(['city', 'assignedEmployee']);
+        $query = RoughLead::with(['city', 'assignedEmployee', 'creator'])->visibleTo($request->user());
 
         if ($request->filled('search')) {
             $search = $request->input('search');
@@ -36,7 +36,9 @@ class RoughLeadController extends Controller
 
         $roughLeads = $query->orderBy('created_at', 'desc')->orderBy('id', 'desc')->paginate(15)->withQueryString();
 
-        return view('admin.rough_leads.index', compact('roughLeads'));
+        $canViewAll = RoughLead::canViewAll($request->user());
+
+        return view('admin.rough_leads.index', compact('roughLeads', 'canViewAll'));
     }
 
     public function create(): View
@@ -51,7 +53,7 @@ class RoughLeadController extends Controller
 
     public function store(StoreRoughLeadRequest $request): RedirectResponse
     {
-        $roughLead = RoughLead::create($request->validated());
+        $roughLead = RoughLead::create($request->validated() + ['created_by' => $request->user()->id]);
 
         return redirect()->route('admin.rough-leads.index')
             ->with('success', "Rough Lead \"{$roughLead->full_name}\" created successfully.");
@@ -60,8 +62,9 @@ class RoughLeadController extends Controller
     public function show(RoughLead $roughLead): View
     {
         $this->authorize('rough_leads.view');
+        $this->ensureVisible($roughLead);
 
-        $roughLead->load(['city', 'assignedEmployee', 'convertedLead']);
+        $roughLead->load(['city', 'assignedEmployee', 'convertedLead', 'creator']);
 
         return view('admin.rough_leads.show', compact('roughLead'));
     }
@@ -69,6 +72,7 @@ class RoughLeadController extends Controller
     public function edit(RoughLead $roughLead): View
     {
         $this->authorize('rough_leads.edit');
+        $this->ensureVisible($roughLead);
 
         $cities = City::where('status', 'active')->orderBy('name')->get();
         $employees = $this->employeeOptions();
@@ -78,6 +82,8 @@ class RoughLeadController extends Controller
 
     public function update(UpdateRoughLeadRequest $request, RoughLead $roughLead): RedirectResponse
     {
+        $this->ensureVisible($roughLead);
+
         $roughLead->update($request->validated());
 
         return redirect()->route('admin.rough-leads.index')
@@ -91,6 +97,7 @@ class RoughLeadController extends Controller
     public function updateStatus(Request $request, RoughLead $roughLead): RedirectResponse
     {
         $this->authorize('rough_leads.change_status');
+        $this->ensureVisible($roughLead);
 
         $selectable = array_keys(RoughLead::STATUSES);
         $selectable = array_diff($selectable, ['converted']);
@@ -113,6 +120,7 @@ class RoughLeadController extends Controller
     public function destroy(RoughLead $roughLead): RedirectResponse
     {
         $this->authorize('rough_leads.delete');
+        $this->ensureVisible($roughLead);
 
         $roughLead->delete();
 
@@ -129,6 +137,7 @@ class RoughLeadController extends Controller
     public function convert(\Illuminate\Http\Request $request, RoughLead $roughLead): RedirectResponse
     {
         $this->authorize('rough_leads.convert');
+        $this->ensureVisible($roughLead);
 
         if ($roughLead->isConverted()) {
             return redirect()->route('admin.rough-leads.show', $roughLead)
@@ -180,6 +189,7 @@ class RoughLeadController extends Controller
     public function convertForm(RoughLead $roughLead): View|RedirectResponse
     {
         $this->authorize('rough_leads.convert');
+        $this->ensureVisible($roughLead);
 
         if ($roughLead->isConverted()) {
             return redirect()->route('admin.rough-leads.show', $roughLead)
@@ -189,6 +199,12 @@ class RoughLeadController extends Controller
         $assignmentPanel = app(\App\Services\LeadWorkflow::class)->assignmentPanel(null, auth()->user());
 
         return view('admin.rough_leads.convert', compact('roughLead', 'assignmentPanel'));
+    }
+
+    /** A rough lead someone else added is invisible (404) to an "own only" employee. */
+    protected function ensureVisible(RoughLead $roughLead): void
+    {
+        abort_unless($roughLead->isVisibleTo(auth()->user()), 404);
     }
 
     protected function employeeOptions()

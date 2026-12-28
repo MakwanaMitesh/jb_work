@@ -15,9 +15,7 @@ class BankController extends Controller
      */
     public function index(): View
     {
-        if (auth()->user()?->can('banks.view')) {
-            $this->authorize('banks.view');
-        }
+        $this->authorize('banks.view');
 
         $query = Bank::query();
 
@@ -35,9 +33,7 @@ class BankController extends Controller
      */
     public function create(): View
     {
-        if (auth()->user()?->can('banks.create')) {
-            $this->authorize('banks.create');
-        }
+        $this->authorize('banks.create');
 
         return view('admin.banks.create');
     }
@@ -47,9 +43,7 @@ class BankController extends Controller
      */
     public function store(Request $request): RedirectResponse
     {
-        if (auth()->user()?->can('banks.create')) {
-            $this->authorize('banks.create');
-        }
+        $this->authorize('banks.create');
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:100', 'unique:banks,name'],
@@ -68,9 +62,7 @@ class BankController extends Controller
      */
     public function edit(Bank $bank): View
     {
-        if (auth()->user()?->can('banks.edit')) {
-            $this->authorize('banks.edit');
-        }
+        $this->authorize('banks.edit');
 
         return view('admin.banks.edit', compact('bank'));
     }
@@ -80,9 +72,7 @@ class BankController extends Controller
      */
     public function update(Request $request, Bank $bank): RedirectResponse
     {
-        if (auth()->user()?->can('banks.edit')) {
-            $this->authorize('banks.edit');
-        }
+        $this->authorize('banks.edit');
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:100', 'unique:banks,name,' . $bank->id],
@@ -101,9 +91,7 @@ class BankController extends Controller
      */
     public function toggleStatus(Bank $bank): RedirectResponse
     {
-        if (auth()->user()?->can('banks.edit')) {
-            $this->authorize('banks.edit');
-        }
+        $this->authorize('banks.edit');
 
         $newStatus = $bank->status === 'active' ? 'inactive' : 'active';
         $bank->update(['status' => $newStatus]);
@@ -117,9 +105,7 @@ class BankController extends Controller
      */
     public function destroy(Bank $bank): RedirectResponse
     {
-        if (auth()->user()?->can('banks.delete')) {
-            $this->authorize('banks.delete');
-        }
+        $this->authorize('banks.delete');
 
         $bank->delete();
 

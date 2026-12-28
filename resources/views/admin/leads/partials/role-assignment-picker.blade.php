@@ -8,13 +8,14 @@
     <div class="jb-card-header">
         <h3 class="jb-section-title m-0">Assign Employees</h3>
         <p class="jb-muted m-0 mt-1" style="font-size:var(--text-xs)">
-            Choose who works each section. They all start on the lead at once, and each one sees only their own role's tabs.
+            Choose who works each role. The lead goes to the roles one after another in step order — each role's deadline starts when the lead reaches it, and each employee sees only their own role's tabs.
         </p>
     </div>
     <div class="table-responsive">
         <table class="jb-table">
             <thead>
                 <tr>
+                    <th style="width:4.5rem">Step</th>
                     <th>Role</th>
                     <th>Tabs</th>
                     <th style="min-width:15rem">Employee</th>
@@ -26,12 +27,42 @@
                         $roleId = $row['role']->id;
                         $chosen = (int) old("role_assignments.{$roleId}", $assignmentPanel['defaults'][$roleId] ?? 0);
                     @endphp
+                    @php
+                        // Tabs in form order; a group's sub-tabs (DPR → Bank / Business / Loan Details) shown together.
+                        $LT = \App\Support\LeadTabs::class;
+                        $roleTabs = $row['role']->leadTabs();
+                        $tabItems = [];
+                        foreach ($LT::topLevel() as $item) {
+                            if ($item['type'] === 'tab') {
+                                if (in_array($item['key'], $roleTabs, true)) $tabItems[] = ['label' => $LT::label($item['key'])];
+                            } else {
+                                $subs = array_values(array_intersect($LT::childrenOf($item['key']), $roleTabs));
+                                if ($subs) $tabItems[] = ['label' => $LT::groupLabel($item['key']), 'subs' => array_map(fn ($k) => $LT::subLabel($k), $subs)];
+                            }
+                        }
+                    @endphp
                     <tr>
-                        <td class="jb-cell-strong">{{ $row['role']->name }}</td>
+                        <td><span class="jb-badge jb-badge-slate">{{ $row['step'] }}</span></td>
+                        <td>
+                            <div class="jb-cell-strong">{{ $row['role']->name }}</div>
+                            <div class="jb-muted" style="font-size:var(--text-xs)">
+                                {{ $row['role']->sla_days ? $row['role']->sla_days . ' ' . Str::plural('day', $row['role']->sla_days) . ' deadline' : 'No deadline' }}
+                                @if ($row['role']->allow_send_back) · can send back @endif
+                            </div>
+                        </td>
                         <td style="white-space:normal">
-                            <div class="d-flex flex-wrap gap-1">
-                                @foreach ($row['tabs'] as $tabLabel)
-                                    <span class="jb-badge jb-badge-sm jb-badge-indigo">{{ $tabLabel }}</span>
+                            <div class="d-flex flex-wrap align-items-center gap-1">
+                                @foreach ($tabItems as $tabItem)
+                                    @if (isset($tabItem['subs']))
+                                        <span class="jb-tab-chip-group">
+                                            <span class="jb-tab-chip-group-name">{{ $tabItem['label'] }}</span>
+                                            @foreach ($tabItem['subs'] as $subLabel)
+                                                <span class="jb-badge jb-badge-sm jb-badge-indigo">{{ $subLabel }}</span>
+                                            @endforeach
+                                        </span>
+                                    @else
+                                        <span class="jb-badge jb-badge-sm jb-badge-indigo">{{ $tabItem['label'] }}</span>
+                                    @endif
                                 @endforeach
                             </div>
                         </td>

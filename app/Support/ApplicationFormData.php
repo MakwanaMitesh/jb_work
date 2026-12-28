@@ -207,7 +207,7 @@ class ApplicationFormData
         $overrides = [];
 
         foreach (self::derivedFromLead($lead) as $path => $derived) {
-            if ((string) data_get($data, $path) !== (string) $derived) {
+            if (! \App\Support\LeadFieldRules::sameValue(data_get($data, $path), $derived)) {
                 $overrides[] = $path;
             }
         }

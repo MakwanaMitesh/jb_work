@@ -154,6 +154,12 @@ class Lead extends Model
         'deadline' => 'datetime',
         'role_started_at' => 'datetime',
         'workflow_completed_at' => 'datetime',
+        'sent_back_at' => 'datetime',
+        'send_back_parent_deadline' => 'datetime',
+        'overdue_notified_for' => 'datetime',
+        // Portal passwords are encrypted in the database (APP_KEY); see App\Casts\EncryptedSecret.
+        'itr_password' => \App\Casts\EncryptedSecret::class,
+        'gst_password' => \App\Casts\EncryptedSecret::class,
     ];
 
     public function getFormattedItrDetailsAttribute(): array
@@ -269,6 +275,15 @@ class Lead extends Model
         }
     }
 
+    /** Document Master code of the GST certificate — required once the lead has a GST number. */
+    public const GST_CERTIFICATE_CODE = 'gst_certificate';
+
+    /** A GST number entered on the Details Sheet makes the GST Certificate a required document. */
+    public function requiresGstCertificate(): bool
+    {
+        return trim((string) $this->gst_number) !== '';
+    }
+
     /**
      * Check if Pre-Sanction Inspection Sheet is applicable for this lead.
      * Applicable ONLY when Bank is SBI (State Bank of India) AND Loan Product is Business Loan.
@@ -353,6 +368,24 @@ class Lead extends Model
         return $this->hasMany(LeadDocument::class);
     }
 
+    /** Files in lead tabs' upload slots (LeadTabFileSlots), e.g. Post Inspection documents. */
+    public function tabFiles(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(LeadTabFile::class)->orderBy('id');
+    }
+
+    /** Payments entered on the Disbursement tab, oldest first. */
+    public function disbursements(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(LeadDisbursement::class)->orderBy('disbursed_at')->orderBy('id');
+    }
+
+    /** Pre Sanction PDF and visit photos uploaded on the Bank Visit tab. */
+    public function bankVisitFiles(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(BankVisitFile::class)->orderBy('id');
+    }
+
     /**
      * Get the loan product requested by the lead.
      */
@@ -425,6 +458,12 @@ class Lead extends Model
         return $this->hasMany(LeadRoleAssignment::class);
     }
 
+    /** Queries raised on this lead (see App\Models\LeadQuery). */
+    public function queries(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(LeadQuery::class)->orderBy('id');
+    }
+
     /**
      * Permanent history of who was given which role's tabs on this lead, oldest first.
      */
@@ -444,6 +483,12 @@ class Lead extends Model
     /**
      * Get all activities for this lead.
      */
+    /** Who deleted the lead (see delete_reason). */
+    public function deletedBy(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(User::class, 'deleted_by');
+    }
+
     public function activities(): \Illuminate\Database\Eloquent\Relations\HasMany
     {
         return $this->hasMany(LeadActivity::class)->latest();

@@ -92,7 +92,8 @@ class ProductConstitutionWorkflowTest extends TestCase
         return array_merge([
             'name' => 'John Client',
             'email' => 'john.client@example.com',
-            'mobile_number' => '+919876543210',
+            // A different number per lead: one lead in progress per mobile number.
+            'mobile_number' => '+9198' . str_pad((string) random_int(0, 99999999), 8, '0', STR_PAD_LEFT),
             'agent_id' => $this->agent->id,
             'city_id' => $this->city->id,
             'source' => 'Web',

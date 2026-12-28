@@ -1,13 +1,25 @@
 @props([
     'tableId' => 'datatable',
     'searchPlaceholder' => 'Search...',
+    // Server-side mode: pass the paginator. Search and filters (inputs with a `name`) become GET
+    // parameters, the controller pages / sorts, and DataTables is not used — for lists that grow
+    // without bound (leads), where loading every row into the page does not scale.
+    'paginator' => null,
+    'paginatorLabel' => 'results',
 ])
 
 <div class="jb-card mb-4" id="{{ $tableId }}-card">
+    @if ($paginator)
+        <form method="GET" id="{{ $tableId }}-filter-form" class="m-0">
+            @foreach (request()->only(['sort', 'direction', 'per_page']) as $key => $value)
+                <input type="hidden" name="{{ $key }}" value="{{ $value }}">
+            @endforeach
+    @endif
     <div class="jb-card-header d-flex align-items-center justify-content-end gap-2">
         <div class="jb-search">
             <svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor" style="color:var(--slate-400);flex-shrink:0"><path fill-rule="evenodd" d="M9 3.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11ZM2 9a7 7 0 1 1 12.452 4.391l3.328 3.329a.75.75 0 1 1-1.06 1.06l-3.329-3.328A7 7 0 0 1 2 9Z" clip-rule="evenodd" /></svg>
-            <input type="text" id="{{ $tableId }}-search-input" placeholder="{{ $searchPlaceholder }}" autocomplete="off">
+            <input type="text" id="{{ $tableId }}-search-input" placeholder="{{ $searchPlaceholder }}" autocomplete="off"
+                @if ($paginator) name="search" value="{{ request('search') }}" @endif>
         </div>
 
         @if (isset($filters))
@@ -30,6 +42,9 @@
             </div>
         @endif
     </div>
+    @if ($paginator)
+        </form>
+    @endif
 
     <div class="table-responsive" style="min-height:200px">
         <table class="jb-table" id="{{ $tableId }}">
@@ -43,6 +58,11 @@
             </tbody>
         </table>
     </div>
+    @if ($paginator)
+        <div class="px-3 pb-3">
+            <x-pagination-bar-bs :paginator="$paginator->withQueryString()" :label="$paginatorLabel" />
+        </div>
+    @endif
 </div>
 
 <script>
@@ -53,6 +73,21 @@
         const clearBtn = document.getElementById(tableId + '-clear-filters-btn');
 
         // Filter dropdown is handled natively by Bootstrap (data-bs-toggle="dropdown").
+
+        @if ($paginator)
+            // Server-side: every change reloads the page with the new GET parameters.
+            const form = document.getElementById(tableId + '-filter-form');
+            const named = form.querySelectorAll('select[name], input[name]:not([type=hidden])');
+            const badge = document.getElementById(tableId + '-filter-badge');
+            const active = [...form.querySelectorAll('[data-bs-toggle] ~ .dropdown-menu [name]')].filter((el) => el.value).length;
+            if (badge && active) { badge.textContent = active; badge.classList.remove('jb-hidden'); }
+            named.forEach((el) => { if (el !== searchInput) el.addEventListener('change', () => form.submit()); });
+            let timer;
+            searchInput?.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => form.submit(), 600); });
+            clearBtn?.addEventListener('click', () => { window.location.href = window.location.pathname; });
+            if (searchInput?.value) { searchInput.focus(); searchInput.setSelectionRange(searchInput.value.length, searchInput.value.length); }
+            return;
+        @endif
 
         if (window.jQuery && $.fn.DataTable) {
             $.fn.dataTable.ext.errMode = 'none';

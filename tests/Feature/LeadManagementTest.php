@@ -134,11 +134,16 @@ class LeadManagementTest extends TestCase
     {
         $lead = Lead::create($this->validPayload());
 
+        // A reason is required.
+        $this->actingAs($this->admin)->delete(route('admin.leads.destroy', $lead))->assertSessionHasErrors('delete_reason');
+        $this->assertNotSoftDeleted('leads', ['id' => $lead->id]);
+
         $response = $this->actingAs($this->admin)
-            ->delete(route('admin.leads.destroy', $lead));
+            ->delete(route('admin.leads.destroy', $lead), ['delete_reason' => 'Duplicate entry']);
 
         $response->assertRedirect(route('admin.leads.index'));
         $this->assertSoftDeleted('leads', ['id' => $lead->id]);
+        $this->assertDatabaseHas('leads', ['id' => $lead->id, 'deleted_by' => $this->admin->id, 'delete_reason' => 'Duplicate entry']);
     }
 
     public function test_filters_and_search_work(): void

@@ -54,6 +54,7 @@ class RoleController extends Controller
             'sla_days' => $request->validated('sla_days'),
             'lead_tabs' => $this->leadTabs($request),
             'lead_step' => $this->leadStep($request, null),
+            'allow_send_back' => $request->boolean('allow_send_back') && $this->leadTabs($request) !== null,
         ]);
 
         $role->syncPermissions($this->permissionIds($request));
@@ -87,6 +88,7 @@ class RoleController extends Controller
             'sla_days' => $request->validated('sla_days'),
             'lead_tabs' => $role->isProtected() ? null : $this->leadTabs($request),
             'lead_step' => $role->isProtected() ? null : $this->leadStep($request, $role),
+            'allow_send_back' => ! $role->isProtected() && $request->boolean('allow_send_back') && $this->leadTabs($request) !== null,
         ]);
 
         $role->syncPermissions($this->permissionIds($request));

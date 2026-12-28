@@ -17,6 +17,8 @@ class LeadTransfer extends Model
     public const ACTION_REASSIGNED = 'reassigned';
     public const ACTION_TRANSFERRED = 'transferred';
     public const ACTION_COMPLETED = 'completed';
+    public const ACTION_SENT_BACK = 'sent_back';
+    public const ACTION_RETURNED = 'returned';
 
     /** Labels include the actions of the earlier, stage-based workflow, so old history still reads. */
     public const ACTION_LABELS = [
@@ -25,6 +27,8 @@ class LeadTransfer extends Model
         'created' => 'Created',
         'transferred' => 'Transferred',
         'completed' => 'Completed',
+        self::ACTION_SENT_BACK => 'Sent Back (temporary)',
+        self::ACTION_RETURNED => 'Returned',
     ];
 
     protected $fillable = [

@@ -23,8 +23,15 @@
             @include('admin.leads.partials.role-assignment-picker')
         </div>
 
+        @php $steps = app(\App\Services\LeadWorkflow::class)->stepTabs(auth()->user(), null); @endphp
+        @if ($steps)
+            @include('admin.leads.partials.step-actions', ['steps' => $steps, 'lead' => null])
+        @endif
+
         <div class="d-flex align-items-center gap-3">
-            <x-primary-button-bs>Create</x-primary-button-bs>
+            @if (! $steps || $steps['admin'])
+                <x-primary-button-bs>Create</x-primary-button-bs>
+            @endif
             <button type="submit" name="workflow_action" value="draft" class="btn btn-outline-primary jb-btn-tall">
                 Save as Draft
             </button>

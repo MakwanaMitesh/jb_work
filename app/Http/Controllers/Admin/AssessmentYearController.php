@@ -15,9 +15,7 @@ class AssessmentYearController extends Controller
      */
     public function index(): View
     {
-        if (auth()->user()?->can('assessment_years.view')) {
-            $this->authorize('assessment_years.view');
-        }
+        $this->authorize('assessment_years.view');
 
         $query = AssessmentYear::query();
 
@@ -38,9 +36,7 @@ class AssessmentYearController extends Controller
      */
     public function create(): View
     {
-        if (auth()->user()?->can('assessment_years.create')) {
-            $this->authorize('assessment_years.create');
-        }
+        $this->authorize('assessment_years.create');
 
         return view('admin.assessment_years.create');
     }
@@ -50,9 +46,7 @@ class AssessmentYearController extends Controller
      */
     public function store(Request $request): RedirectResponse
     {
-        if (auth()->user()?->can('assessment_years.create')) {
-            $this->authorize('assessment_years.create');
-        }
+        $this->authorize('assessment_years.create');
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:100', 'unique:assessment_years,name'],
@@ -72,9 +66,7 @@ class AssessmentYearController extends Controller
      */
     public function edit(AssessmentYear $assessmentYear): View
     {
-        if (auth()->user()?->can('assessment_years.edit')) {
-            $this->authorize('assessment_years.edit');
-        }
+        $this->authorize('assessment_years.edit');
 
         return view('admin.assessment_years.edit', compact('assessmentYear'));
     }
@@ -84,9 +76,7 @@ class AssessmentYearController extends Controller
      */
     public function update(Request $request, AssessmentYear $assessmentYear): RedirectResponse
     {
-        if (auth()->user()?->can('assessment_years.edit')) {
-            $this->authorize('assessment_years.edit');
-        }
+        $this->authorize('assessment_years.edit');
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:100', 'unique:assessment_years,name,' . $assessmentYear->id],
@@ -106,9 +96,7 @@ class AssessmentYearController extends Controller
      */
     public function toggleStatus(AssessmentYear $assessmentYear): RedirectResponse
     {
-        if (auth()->user()?->can('assessment_years.edit')) {
-            $this->authorize('assessment_years.edit');
-        }
+        $this->authorize('assessment_years.edit');
 
         $newStatus = $assessmentYear->status === 'active' ? 'inactive' : 'active';
         $assessmentYear->update(['status' => $newStatus]);
@@ -122,9 +110,7 @@ class AssessmentYearController extends Controller
      */
     public function destroy(AssessmentYear $assessmentYear): RedirectResponse
     {
-        if (auth()->user()?->can('assessment_years.delete')) {
-            $this->authorize('assessment_years.delete');
-        }
+        $this->authorize('assessment_years.delete');
 
         $assessmentYear->delete();
 

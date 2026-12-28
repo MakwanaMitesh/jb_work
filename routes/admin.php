@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\ChatController;
 use App\Http\Controllers\Admin\CityController;
 use App\Http\Controllers\Admin\AgentController;
 use App\Http\Controllers\Admin\ApplicationFormController;
@@ -7,6 +8,7 @@ use App\Http\Controllers\Admin\EmployeeController;
 use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\UserPermissionController;
 use App\Http\Controllers\Admin\LeadController;
+use App\Http\Controllers\Admin\LeadQueryController;
 use App\Http\Controllers\Admin\RoughLeadController;
 use App\Http\Controllers\Admin\VisitController;
 use App\Http\Controllers\Admin\LoanProductController;
@@ -22,6 +24,26 @@ use Illuminate\Support\Facades\Route;
 // Authorization is enforced per-action in the controllers via Policies
 // (App\Policies\RolePolicy / App\Policies\UserPolicy) — Admin only.
 Route::middleware('auth')->prefix('admin')->name('admin.')->group(function () {
+    // Uploaded / generated files (storage/app/public): only through here, with an access check —
+    // there is no public/storage link. Storage::disk('public')->url() points at this route.
+    Route::get('files/{path}', [\App\Http\Controllers\Admin\StoredFileController::class, 'show'])
+        ->where('path', '.*')
+        ->name('files.show');
+
+    // Topbar bell: each user's own lead alerts (transfers, send-backs, queries, deadlines).
+    Route::get('notifications/feed', [\App\Http\Controllers\Admin\NotificationController::class, 'feed'])->name('notifications.feed');
+    Route::get('notifications/{id}/open', [\App\Http\Controllers\Admin\NotificationController::class, 'open'])->name('notifications.open');
+    Route::post('notifications/read-all', [\App\Http\Controllers\Admin\NotificationController::class, 'readAll'])->name('notifications.read-all');
+
+    // Employee chat — open to every signed-in employee (no permission needed).
+    Route::get('chat', [ChatController::class, 'index'])->name('chat.index');
+    Route::get('chat/contacts', [ChatController::class, 'contacts'])->name('chat.contacts');
+    Route::get('chat/unread', [ChatController::class, 'unread'])->name('chat.unread');
+    Route::get('chat/{user}/messages', [ChatController::class, 'messages'])->name('chat.messages');
+    Route::post('chat/{user}/messages', [ChatController::class, 'send'])
+        ->middleware('throttle:60,1')
+        ->name('chat.send');
+
     Route::resource('roles', RoleController::class)
         ->except(['show', 'destroy']);
 
@@ -65,7 +87,18 @@ Route::middleware('auth')->prefix('admin')->name('admin.')->group(function () {
     Route::post('leads/{lead}/status', [LeadController::class, 'updateStatus'])->name('leads.status');
     Route::post('leads/{lead}/roles/{role}/assign', [LeadController::class, 'assignRole'])->name('leads.roles.assign');
     Route::post('leads/{lead}/submit-role', [LeadController::class, 'submitRole'])->name('leads.submit-role');
+    Route::post('leads/{lead}/send-back', [LeadController::class, 'sendBack'])->name('leads.send-back');
+
+    // Query module: leads with queries, raising queries, changing their status (rules in LeadQueryService).
+    Route::get('queries', [LeadQueryController::class, 'index'])->name('queries.index');
+    Route::get('queries/{lead}', [LeadQueryController::class, 'show'])->name('queries.show');
+    Route::post('queries/{lead}', [LeadQueryController::class, 'store'])->name('queries.store');
+    Route::patch('queries/{lead}/{query}/status', [LeadQueryController::class, 'updateStatus'])->name('queries.status');
     Route::post('leads/inspection-remarks/preview', [LeadController::class, 'previewInspectionRemarks'])->name('leads.inspection-remarks.preview');
+
+    // Deleted (soft-deleted) leads: who deleted them and why, and Restore.
+    Route::get('leads-deleted', [\App\Http\Controllers\Admin\DeletedLeadController::class, 'index'])->name('leads.deleted');
+    Route::post('leads-deleted/{id}/restore', [\App\Http\Controllers\Admin\DeletedLeadController::class, 'restore'])->whereNumber('id')->name('leads.restore');
 
     Route::resource('leads', LeadController::class)
         ->parameters(['leads' => 'lead']);
@@ -77,6 +110,11 @@ Route::middleware('auth')->prefix('admin')->name('admin.')->group(function () {
 
     Route::get('leads/{lead}/documents/{document}/download', [LeadController::class, 'downloadDocument'])->name('leads.documents.download');
     Route::delete('leads/{lead}/documents/{document}', [LeadController::class, 'deleteDocument'])->name('leads.documents.destroy');
+    Route::get('leads/{lead}/bank-visit-files/{file}', [LeadController::class, 'downloadBankVisitFile'])->name('leads.bank-visit-files.download');
+    Route::delete('leads/{lead}/bank-visit-files/{file}', [LeadController::class, 'deleteBankVisitFile'])->name('leads.bank-visit-files.destroy');
+    Route::get('leads/{lead}/disbursements/{disbursement}/quotation', [LeadController::class, 'downloadDisbursementQuotation'])->name('leads.disbursements.quotation');
+    Route::get('leads/{lead}/tab-files/{file}', [LeadController::class, 'downloadTabFile'])->name('leads.tab-files.download');
+    Route::delete('leads/{lead}/tab-files/{file}', [LeadController::class, 'deleteTabFile'])->name('leads.tab-files.destroy');
     Route::post('leads/{lead}/inspection-sheet/generate', [LeadController::class, 'generateInspectionSheet'])->name('leads.inspection-sheet.generate');
     Route::get('leads/{lead}/inspection-sheet/pdf', [LeadController::class, 'downloadInspectionSheetPdf'])->name('leads.inspection-sheet.pdf');
     Route::post('leads/{lead}/cma/generate', [LeadController::class, 'generateCma'])->name('leads.cma.generate');
@@ -115,15 +153,15 @@ Route::middleware('auth')->prefix('admin')->name('admin.')->group(function () {
 
     // Assessment Years Management
     Route::patch('assessment-years/{assessment_year}/toggle-status', [AssessmentYearController::class, 'toggleStatus'])->name('assessment-years.toggle-status');
-    Route::resource('assessment-years', AssessmentYearController::class)->parameters(['assessment-years' => 'assessment_year']);
+    Route::resource('assessment-years', AssessmentYearController::class)->except(['show'])->parameters(['assessment-years' => 'assessment_year']);
 
     // Banks Management
     Route::patch('banks/{bank}/toggle-status', [BankController::class, 'toggleStatus'])->name('banks.toggle-status');
-    Route::resource('banks', BankController::class);
+    Route::resource('banks', BankController::class)->except(['show']);
 
     // Document Master Management
     Route::patch('document-types/{document_type}/toggle-status', [DocumentTypeController::class, 'toggleStatus'])->name('document-types.toggle-status');
-    Route::resource('document-types', DocumentTypeController::class)->parameters(['document-types' => 'document_type']);
+    Route::resource('document-types', DocumentTypeController::class)->except(['show'])->parameters(['document-types' => 'document_type']);
 
     // Contact Enquiries Management
     Route::post('contact-enquiries/{contact_enquiry}/status', [ContactEnquiryController::class, 'updateStatus'])->name('contact-enquiries.status');

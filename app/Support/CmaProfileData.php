@@ -112,7 +112,7 @@ class CmaProfileData
     {
         $overrides = [];
         foreach (self::derivedFromLead($lead) as $field => $derived) {
-            if ((string) ($data[$field] ?? '') !== (string) $derived) {
+            if (! \App\Support\LeadFieldRules::sameValue($data[$field] ?? '', $derived)) {
                 $overrides[] = $field;
             }
         }

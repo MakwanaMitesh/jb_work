@@ -164,5 +164,8 @@
                 </tbody>
             </table>
         </div>
+        <div class="px-3 pb-3">
+            <x-pagination-bar-bs :paginator="$summaries" label="leads" />
+        </div>
     </div>
 </x-admin-bootstrap-layout>

@@ -84,6 +84,10 @@
                 <div class="fw-semibold">{{ $roughLead->assignedEmployee?->name ?? '—' }}</div>
             </div>
             <div class="col-12 col-md-6">
+                <div class="jb-muted">Added By</div>
+                <div class="fw-semibold">{{ $roughLead->creator?->name ?? '—' }}</div>
+            </div>
+            <div class="col-12 col-md-6">
                 <div class="jb-muted">Status</div>
                 <div class="fw-semibold">{{ \App\Models\RoughLead::STATUSES[$roughLead->status] ?? ucfirst($roughLead->status) }}</div>
             </div>
