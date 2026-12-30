@@ -23,3 +23,8 @@
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteRule ^ index.php [L]
 </IfModule>
+
+# A lead form can carry more files than PHP's default of 20; the extra ones are dropped silently.
+<IfModule LiteSpeed>
+    php_value max_file_uploads 100
+</IfModule>
