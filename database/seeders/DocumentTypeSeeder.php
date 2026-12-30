@@ -194,7 +194,7 @@ class DocumentTypeSeeder extends Seeder
                 'name' => 'Project Report',
                 'code' => 'project_report',
                 'description' => 'Upload detailed Project Report (DPR).',
-                'is_required' => true,
+                'is_required' => false, // made by a later role, so it must not hold up the first one
                 'has_front_back' => false,
                 'allow_multiple' => false,
                 'allowed_file_types' => ['pdf', 'doc', 'docx', 'xlsx', 'xls'],
@@ -206,7 +206,7 @@ class DocumentTypeSeeder extends Seeder
                 'name' => 'CMA',
                 'code' => 'cma_report',
                 'description' => 'Upload CMA Report & financial projections.',
-                'is_required' => true,
+                'is_required' => false, // made by a later role, so it must not hold up the first one
                 'has_front_back' => false,
                 'allow_multiple' => false,
                 'allowed_file_types' => ['pdf', 'xlsx', 'xls'],

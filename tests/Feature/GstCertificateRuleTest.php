@@ -168,13 +168,13 @@ class GstCertificateRuleTest extends TestCase
         $this->assertSame('24ABCDE1234F1Z5', $lead->fresh()->gst_number);
     }
 
-    public function test_only_four_documents_are_optional(): void
+    public function test_only_six_documents_are_optional(): void
     {
         $this->assertEqualsCanonicalizing(
-            ['caste_certificate', 'gst_certificate', 'ration_card', 'machinery_photos'],
+            ['caste_certificate', 'cma_report', 'gst_certificate', 'machinery_photos', 'project_report', 'ration_card'],
             DocumentType::where('is_required', false)->pluck('code')->all()
         );
-        $this->assertSame(14, DocumentType::where('is_required', true)->count());
+        $this->assertSame(12, DocumentType::where('is_required', true)->count());
     }
 
     public function test_missing_required_documents_block_the_transfer_and_are_named(): void
