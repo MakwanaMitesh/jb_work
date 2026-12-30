@@ -214,6 +214,14 @@ class PendencyService
             : array_merge($sub, ['status' => 'pending', 'note' => $sub['note'] ?? 'Tab not saved yet.']), $subsections);
     }
 
+    /** A subsection some customers genuinely have nothing for: 'complete' when filled, never pending when $needed is false. */
+    private function subIfNeeded(string $key, string $label, bool $complete, bool $needed, ?string $anchor, string $naNote): array
+    {
+        $sub = $this->sub($key, $label, $complete, $anchor);
+
+        return $complete || $needed ? $sub : array_merge($sub, ['status' => 'na', 'note' => $naNote]);
+    }
+
     private function sub(string $key, string $label, bool $complete, ?string $anchor = null, ?string $note = null): array
     {
         return ['key' => $key, 'label' => $label, 'status' => $complete ? 'complete' : 'pending', 'anchor' => $anchor, 'note' => $note];
@@ -373,12 +381,13 @@ class PendencyService
         return $this->module('dpr', 'DPR', 'dpr-panel', $this->untilSaved($lead->dprReport, [
             $this->sub('basic', 'Basic Information', $this->filled($d['firm_name'], $d['applicant_name'], $d['pan']), '#dpr-tab'),
             $this->sub('business', 'Business Profile', $this->filled($d['activity'], $d['business_profile'], $d['udyam']), '#dpr-tab'),
-            $this->sub('loans', 'Current Loan Details', collect($d['current_loans'] ?? [])->isNotEmpty(), '#dpr-tab'),
+            $this->subIfNeeded('loans', 'Current Loan Details', collect($d['current_loans'] ?? [])->isNotEmpty(), false, '#dpr-tab', 'No existing loans entered.'),
             $this->sub('required', 'Required Loan Amount', $this->filled($d['term_required'], $d['cc_required']), '#dpr-tab'),
             $this->sub('cost', 'Project Cost', $this->filled($d['cost_land'], $d['cost_building'], $d['cost_machinery'], $d['cost_working_capital']), '#dpr-tab'),
             $this->sub('finance', 'Means of Finance', $this->filled($d['fin_promoter_capital'], $d['fin_term_loan'], $d['fin_cash_credit']), '#dpr-tab'),
-            $this->sub('quotation', 'Quotation Summary for New Machinery', collect($d['machinery'] ?? [])->isNotEmpty(), '#dpr-tab'),
-            $this->sub('collateral', 'Details of Collateral Property / CGTMSE', collect($d['collateral'] ?? [])->isNotEmpty(), '#dpr-tab'),
+            $this->subIfNeeded('quotation', 'Quotation Summary for New Machinery', collect($d['machinery'] ?? [])->isNotEmpty(),
+                (float) \App\Support\LeadFieldRules::cleanAmount((string) $d['cost_machinery']) > 0, '#dpr-tab', 'Needed only when the project cost includes machinery.'),
+            $this->subIfNeeded('collateral', 'Details of Collateral Property / CGTMSE', collect($d['collateral'] ?? [])->isNotEmpty(), false, '#dpr-tab', 'No collateral entered.'),
             $this->sub('financials', 'Financial Details in Brief', collect($d['financials'] ?? [])->flatten()->filter()->isNotEmpty(), '#dpr-tab'),
             $this->sub('dpr_generated', 'DPR Document Generated', $lead->hasGeneratedDpr(), '#dpr-tab',
                 'Uses Lead::hasGeneratedDpr() — the existing generation check.'),
@@ -406,7 +415,8 @@ class PendencyService
             $this->sub('business_profile', 'Business Profile', $this->filled($lead->business_name, $lead->firm_name, $lead->constitution_of_business, $lead->introduction), '#business-tab'),
             $this->sub('business_address_location', 'Business Address and Location', $this->filled($lead->business_address, $lead->business_location, $lead->connectivity), '#business-tab'),
             $this->sub('business_activity', 'Business Activity', $this->filled($lead->business_activity, $lead->business_experience), '#business-tab'),
-            $this->sub('registration_business_information', 'Registration and Business Information', $this->filled($lead->gst_number, $lead->gst_id), '#business-tab'),
+            $this->subIfNeeded('registration_business_information', 'Registration and Business Information', $this->filled($lead->gst_number, $lead->gst_id),
+                $lead->gst_applicable !== 'No', '#business-tab', 'Not GST registered.'),
             $this->sub('infrastructure_manpower', 'Infrastructure and Manpower', $this->filled($lead->area_of_premises, $lead->land_and_factory_building, $lead->no_of_manpower), '#business-tab'),
         ]);
     }
@@ -417,11 +427,15 @@ class PendencyService
     {
         $currentLoans = collect($lead->current_loans ?? [])->filter(fn ($r) => $this->filled($r['bank_name'] ?? null, $r['loan_amount'] ?? null));
 
+        // A customer may want only a CC or only a Term Loan: one of the two is enough.
+        $cc = $this->filled($lead->cc_amount, $lead->cc_details);
+        $termLoan = $this->filled($lead->term_loan_amount, $lead->term_loan_machinery_details);
+
         return $this->module('loan_details', 'Loan Details', 'loan-panel', [
             $this->sub('requested_loan_amount', 'Requested Loan Amount', $this->filled($lead->required_loan_amount), '#loan-tab'),
-            $this->sub('cash_credit_requirement', 'Cash Credit (CC) Requirement', $this->filled($lead->cc_amount, $lead->cc_details), '#loan-tab'),
-            $this->sub('term_loan_requirement', 'Term Loan Requirement', $this->filled($lead->term_loan_amount, $lead->term_loan_machinery_details), '#loan-tab'),
-            $this->sub('existing_loan_facility_details', 'Existing Loan / Facility Details', $currentLoans->isNotEmpty(), '#loan-tab'),
+            $this->subIfNeeded('cash_credit_requirement', 'Cash Credit (CC) Requirement', $cc, ! $termLoan, '#loan-tab', 'Only a Term Loan is requested.'),
+            $this->subIfNeeded('term_loan_requirement', 'Term Loan Requirement', $termLoan, ! $cc, '#loan-tab', 'Only a CC is requested.'),
+            $this->subIfNeeded('existing_loan_facility_details', 'Existing Loan / Facility Details', $currentLoans->isNotEmpty(), false, '#loan-tab', 'No existing loans entered.'),
             // No distinct "Loan Purpose" or "Repayment" field exists outside the CC/Term details and
             // each current loan's own tenure/EMI columns above — nothing separate to track here.
         ]);
