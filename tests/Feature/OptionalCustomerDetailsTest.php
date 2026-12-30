@@ -44,7 +44,8 @@ class OptionalCustomerDetailsTest extends TestCase
             'GST not answered' => [['gst_applicable' => null, 'gst_number' => null], [], 1, 0, 1],
             'only CC' => [['term_loan_amount' => null], [], 0, 0, 1],
             'only term loan' => [['cc_amount' => null], [], 0, 0, 1],
-            'neither CC nor term loan' => [['cc_amount' => null, 'term_loan_amount' => null], [], 0, 2, 1],
+            // The DPR takes its required amounts from these two, so it waits as well.
+            'neither CC nor term loan' => [['cc_amount' => null, 'term_loan_amount' => null], [], 0, 2, 2],
             'machinery cost without its quotation' => [[], ['cost_machinery' => '800000'], 0, 0, 2],
         ];
     }
